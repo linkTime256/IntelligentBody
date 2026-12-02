@@ -524,15 +524,23 @@ if ($req.ocr) {
   try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+    $null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType = WindowsRuntime]
     $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
-    $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+    $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.DataWriter, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
     $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' })[0]
     function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }
-    $tmp = [IO.Path]::Combine([IO.Path]::GetTempPath(), "zq-ocr-$PID.png")
-    $bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
-    $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
-    $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $mem = New-Object System.IO.MemoryStream
+    $bmp.Save($mem, [System.Drawing.Imaging.ImageFormat]::Png)
+    $ras = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+    $dw = New-Object Windows.Storage.Streams.DataWriter $ras.GetOutputStreamAt(0)
+    $dw.WriteBytes($mem.ToArray())
+    $null = Await ($dw.StoreAsync()) ([uint32])
+    $null = Await ($dw.FlushAsync()) ([bool])
+    $ras.Seek(0)
+    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])
     $sb = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language 'zh-Hans-CN'))
     if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
@@ -546,7 +554,7 @@ if ($req.ocr) {
         if ($txt.Trim()) { $texts += @{ text = $txt; left = [int]($rect.Left + $l); top = [int]($rect.Top + $t); width = [int]($r - $l); height = [int]($b - $t) } }
       }
     }
-    $stream.Dispose(); Remove-Item $tmp -ErrorAction SilentlyContinue
+    $dw.Dispose(); $ras.Dispose(); $mem.Dispose()
   } catch { $texts = @(); $ocrError = $_.Exception.Message }
   # 认出来的文字也编上号（和控件重叠、名字一样的不重复编）
   foreach ($tx in $texts) {
