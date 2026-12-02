@@ -1,0 +1,39 @@
+{
+  "name": "zhineng-quti",
+  "version": "0.1.0",
+  "private": true,
+  "description": "智能躯体：零安装的云端 Agent 平台",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build-web.mjs",
+    "start": "node scripts/build-web.mjs && tsx apps/server/src/main.ts",
+    "server": "tsx apps/server/src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx scripts/tests/sandbox.test.mts && tsx scripts/tests/egress.test.mts && tsx scripts/tests/model.test.mts && tsx scripts/tests/integrations.test.mts",
+    "test:docker-args": "tsx scripts/tests/docker-args.test.mts",
+    "sandbox-agent": "node agents/sandbox-agent/agent.mjs",
+    "test:model": "tsx scripts/tests/model.test.mts",
+    "test:integrations": "tsx scripts/tests/integrations.test.mts",
+    "node-agent": "node agents/desktop-node/node.mjs",
+    "check:desktop": "node agents/desktop-node/node.mjs --self-test"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.56.0"
+  }
+}

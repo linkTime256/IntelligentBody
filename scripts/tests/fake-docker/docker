@@ -1,0 +1,12 @@
+#!/bin/bash
+echo "$*" >> /tmp/fakedocker/calls.log
+S=/tmp/fakedocker/state
+case "$1" in
+  inspect) n="${@: -1}"; [ -f "$S.$n" ] && cat "$S.$n" || { echo "No such object" >&2; exit 1; } ;;
+  network) if [ "$2" = inspect ]; then [ -f $S.net ] || exit 1; elif [ "$2" = create ]; then touch $S.net; fi ;;
+  run) for a in "$@"; do p=$n; n=$a; [ "$p" = --name ] && nm=$a; done; echo true > "$S.$nm"; echo cid ;;
+  start) echo true > "$S.$2" ;;
+  stop) echo false > "$S.${@: -1}" ;;
+  rm) rm -f "$S.${@: -1}" ;;
+  exec) shift; while [[ "$1" == -* ]]; do shift 2; done; shift; shift 3; bash -c "${@: -1}" ;;
+esac

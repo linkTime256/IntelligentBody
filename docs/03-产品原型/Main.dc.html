@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>智能躯体 · 桌面工作台</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F6F4}
+a{color:#3B5BDB}a:hover{color:#2F4AB8}
+button{font-family:inherit;cursor:pointer}
+textarea{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, 'Noto Sans SC', system-ui, sans-serif; color: #1A1A1A; background: #F6F6F4; font-size: 14px; line-height: 1.55">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #E5E5E2">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <div style="width: 32px; height: 32px; border-radius: 8px; background: #3B5BDB; display: flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"></path></svg>
+      </div>
+      <span style="font-weight: 700; font-size: 16px">智能躯体</span>
+      <span style="font-size: 12px; color: #5F6368; padding: 2px 8px; border: 1px solid #E5E5E2; border-radius: 999px">示例企业 · 财务部</span>
+    </div>
+    <div style="flex: 1 1 320px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #EEF2FF; border-radius: 8px; color: #2F4AB8; font-size: 13px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19z"></path></svg>
+      <span>任务在云端运行。你可以关掉页面、换手机继续看；需要确认时会推送通知给你。</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <button aria-label="通知" style="width: 40px; height: 40px; border-radius: 8px; border: 1px solid #E5E5E2; background: #FFFFFF; display: flex; align-items: center; justify-content: center; position: relative">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+        <sc-if value="{{pending}}" hint-placeholder-val="{{ true }}"><span style="position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: #D9480F"></span></sc-if>
+      </button>
+      <div style="width: 36px; height: 36px; border-radius: 50%; background: #DDE3F5; color: #2F4AB8; display: flex; align-items: center; justify-content: center; font-weight: 600">王</div>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 0">
+
+    <nav aria-label="主导航" style="flex: 1 1 240px; max-width: 280px; background: #FFFFFF; border-right: 1px solid #E5E5E2; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; box-sizing: border-box">
+      <button onClick="{{newTask}}" style="height: 44px; border: none; border-radius: 8px; background: #3B5BDB; color: #FFFFFF; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        新任务
+      </button>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{navItems}}" as="item" hint-placeholder-count="4">
+          <button onClick="{{item.pick}}" style="{{item.style}}">
+            <span>{{item.label}}</span>
+            <span style="font-size: 12px; color: #5F6368">{{item.hint}}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; font-weight: 600; color: #5F6368; padding: 0 8px 4px">最近会话</div>
+        <sc-for list="{{sessions}}" as="s" hint-placeholder-count="5">
+          <button onClick="{{s.open}}" style="{{s.style}}">
+            <span style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left">{{s.title}}</span>
+            <span style="{{s.badge}}">{{s.status}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </nav>
+
+    <main style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+
+      <sc-if value="{{isChat}}" hint-placeholder-val="{{ true }}">
+        <div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+
+          <section aria-label="对话" style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; padding: 20px 28px 0; box-sizing: border-box">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #E5E5E2">
+              <h1 style="margin: 0; font-size: 18px; font-weight: 700">11 月逾期应收跟进</h1>
+              <span style="{{runBadge}}">{{runStatus}}</span>
+              <span style="font-size: 12px; color: #5F6368">开始于 14:31 · 已运行 4 步 · 用量 ¥0.38</span>
+              <div style="flex: 1"></div>
+              <span style="font-size: 12px; color: #5F6368">已启用：</span>
+              <span style="font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #F1F1EE">ERP</span>
+              <span style="font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #F1F1EE">企业微信</span>
+              <span style="font-size: 12px; padding: 3px 8px; border-radius: 6px; background: #F1F1EE">CRM</span>
+            </div>
+
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px 0 24px; max-width: 820px; width: 100%">
+
+              <div style="align-self: flex-end; max-width: 78%; background: #3B5BDB; color: #FFFFFF; padding: 12px 16px; border-radius: 14px 14px 4px 14px">
+                帮我把 ERP 里 11 月逾期超过 30 天的应收整理出来，按销售负责人汇总成表格，再给每位负责人发一条企业微信提醒。以后这类表都按负责人汇总。
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 10px; max-width: 92%">
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5F6368">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+                  <span>已保存记忆：应收类报表按销售负责人汇总</span>
+                  <a href="#" onClick="{{goMemory}}" style="font-size: 12px">查看</a>
+                </div>
+                <div>好的。我先从 ERP 查询逾期应收，整理成按负责人汇总的表格，再起草提醒消息。<strong>发送消息前会先请你确认。</strong></div>
+
+                <div style="border: 1px solid #E5E5E2; background: #FFFFFF; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                    <span style="width: 20px; height: 20px; border-radius: 50%; background: #DCFCE7; color: #166534; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+                    <span style="font-weight: 600">ERP · 查询逾期应收</span>
+                    <code style="font-size: 12px; color: #5F6368; background: #F6F6F4; padding: 1px 6px; border-radius: 4px">receivables.query_overdue</code>
+                    <span style="font-size: 11px; color: #166534; border: 1px solid #BBE5C8; padding: 0 6px; border-radius: 4px">L0 只读 · 自动执行</span>
+                    <div style="flex: 1"></div>
+                    <span style="font-size: 12px; color: #5F6368">经 Edge Connector（内网）· 1.2s</span>
+                  </div>
+                  <div style="font-size: 13px; color: #5F6368">参数：月份 2026-11，逾期天数 &gt; 30 → 返回 47 条记录（示例数据）</div>
+                </div>
+
+                <div style="border: 1px solid #E5E5E2; background: #FFFFFF; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                    <span style="width: 20px; height: 20px; border-radius: 50%; background: #DCFCE7; color: #166534; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+                    <span style="font-weight: 600">沙箱 · 运行汇总脚本</span>
+                    <code style="font-size: 12px; color: #5F6368; background: #F6F6F4; padding: 1px 6px; border-radius: 4px">python summarize.py</code>
+                    <div style="flex: 1"></div>
+                    <span style="font-size: 12px; color: #5F6368">3.4s</span>
+                  </div>
+                  <div style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #1F2328; color: #D1D5DB; border-radius: 6px; padding: 10px 12px; white-space: pre-line">$ python summarize.py --group-by owner
+读取 47 条记录 … 按 12 位负责人分组
+已写入 /workspace/逾期应收汇总_2026-11.xlsx</div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #E5E5E2; background: #FFFFFF; border-radius: 10px; max-width: 420px">
+                  <div style="width: 36px; height: 36px; border-radius: 8px; background: #DCFCE7; color: #166534; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">XLSX</div>
+                  <div style="flex: 1; min-width: 0">
+                    <div style="font-weight: 600; font-size: 13px">逾期应收汇总_2026-11.xlsx</div>
+                    <div style="font-size: 12px; color: #5F6368">按负责人分 12 个工作表 · 38 KB</div>
+                  </div>
+                  <a href="#" style="font-size: 13px; font-weight: 500">下载</a>
+                </div>
+
+                <div>汇总完成：共 47 笔逾期应收，涉及 12 位销售负责人。接下来要给这 12 位负责人发送企业微信提醒，这一步会以你的名义对外发送，需要你确认。</div>
+
+                <sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+                  <div style="border: 1.5px solid #F2B44C; background: #FFFBEB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+                      <span style="font-weight: 700; color: #92400E">需要你确认</span>
+                      <span style="font-size: 11px; color: #92400E; border: 1px solid #F2B44C; padding: 0 6px; border-radius: 4px">L3 对外发送 · 不可撤回</span>
+                      <div style="flex: 1"></div>
+                      <span style="font-size: 12px; color: #78350F">24 小时内有效</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; font-size: 13px">
+                      <div><span style="color: #78350F">系统：</span>企业微信</div>
+                      <div><span style="color: #78350F">动作：</span>批量发送消息</div>
+                      <div><span style="color: #78350F">发送身份：</span>王敏（你本人）</div>
+                      <div><span style="color: #78350F">收件人：</span>12 位销售负责人</div>
+                    </div>
+                    <div style="background: #FFFFFF; border: 1px solid #F5D9A8; border-radius: 8px; padding: 10px 12px; font-size: 13px">
+                      <div style="font-size: 12px; color: #78350F; margin-bottom: 4px">消息预览（以张磊为例）</div>
+                      【应收提醒】张磊你好，你负责的客户中有 5 笔应收已逾期超过 30 天，合计金额见附件明细。请本周五前反馈催收进展，谢谢。
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                      <button onClick="{{approve}}" style="height: 44px; padding: 0 20px; border: none; border-radius: 8px; background: #3B5BDB; color: #FFFFFF; font-weight: 600; font-size: 14px">同意并发送</button>
+                      <button style="height: 44px; padding: 0 18px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; color: #1A1A1A; font-size: 14px">修改消息</button>
+                      <button onClick="{{reject}}" style="height: 44px; padding: 0 18px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; color: #B42318; font-size: 14px">拒绝</button>
+                    </div>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{approved}}" hint-placeholder-val="{{ false }}">
+                  <div style="display: flex; flex-direction: column; gap: 10px">
+                    <div style="font-size: 12px; color: #5F6368">你已于 14:58 同意（审批记录已写入审计日志）</div>
+                    <div style="border: 1px solid #E5E5E2; background: #FFFFFF; border-radius: 10px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                      <span style="width: 20px; height: 20px; border-radius: 50%; background: #DCFCE7; color: #166534; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+                      <span style="font-weight: 600">企业微信 · 批量发送消息</span>
+                      <code style="font-size: 12px; color: #5F6368; background: #F6F6F4; padding: 1px 6px; border-radius: 4px">message.send_batch</code>
+                      <div style="flex: 1"></div>
+                      <span style="font-size: 12px; color: #5F6368">12 / 12 已送达</span>
+                    </div>
+                    <div>已给 12 位负责人发送提醒。汇总表在上方可以下载；如果需要，我可以每天 18:00 自动检查新增的逾期应收，并把结果推送给你。</div>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{rejected}}" hint-placeholder-val="{{ false }}">
+                  <div style="display: flex; flex-direction: column; gap: 10px">
+                    <div style="font-size: 12px; color: #B42318">你已拒绝发送，任务停在这一步（已写入审计日志）</div>
+                    <div>好的，消息没有发出。汇总表仍可下载。你可以告诉我要怎么改消息内容，或者只发给其中几位负责人。</div>
+                  </div>
+                </sc-if>
+              </div>
+            </div>
+
+            <div style="position: sticky; bottom: 0; background: #F6F6F4; padding: 12px 0 20px; max-width: 820px; width: 100%">
+              <div style="background: #FFFFFF; border: 1px solid #D6D6D2; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+                <label for="composer" style="position: absolute; left: -9999px">给 Agent 发消息</label>
+                <textarea id="composer" rows="2" placeholder="继续补充要求，或交给它一个新任务……" style="border: none; outline: none; resize: none; font-size: 14px; color: #1A1A1A; background: transparent"></textarea>
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <button aria-label="上传文件" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #E5E5E2; background: #FFFFFF; display: flex; align-items: center; justify-content: center">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"></path></svg>
+                  </button>
+                  <span style="font-size: 12px; color: #5F6368">Agent 只能以你的身份、在你的权限范围内操作</span>
+                  <div style="flex: 1"></div>
+                  <button style="height: 36px; padding: 0 16px; border: none; border-radius: 8px; background: #1A1A1A; color: #FFFFFF; font-weight: 600">发送</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside aria-label="任务详情" style="flex: 1 1 280px; max-width: 340px; border-left: 1px solid #E5E5E2; background: #FFFFFF; padding: 20px; display: flex; flex-direction: column; gap: 24px; box-sizing: border-box">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <div style="font-size: 13px; font-weight: 700">任务进度</div>
+              <sc-for list="{{steps}}" as="st" hint-placeholder-count="4">
+                <div style="display: flex; align-items: center; gap: 10px; font-size: 13px">
+                  <span style="{{st.dot}}"></span>
+                  <span style="{{st.text}}">{{st.label}}</span>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <div style="font-size: 13px; font-weight: 700">工作区文件</div>
+              <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-family: ui-monospace, Menlo, monospace">
+                <div style="display: flex; justify-content: space-between; gap: 8px"><span>逾期应收汇总_2026-11.xlsx</span><span style="color: #166534; font-family: Inter, sans-serif; font-size: 12px">已交付</span></div>
+                <div>summarize.py</div>
+                <div>raw/overdue_2026-11.json</div>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="font-size: 13px; font-weight: 700">云端电脑（沙箱）</div>
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 13px">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #15803D"></span>
+                <span>运行中 · 空闲 10 分钟后自动休眠</span>
+              </div>
+              <div style="font-size: 12px; color: #5F6368">独立隔离环境，不保存任何业务系统密码</div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="font-size: 13px; font-weight: 700">本次用到的记忆</div>
+              <div style="font-size: 13px; color: #1A1A1A">偏好：报表默认用 Excel，金额保留两位小数</div>
+              <div style="font-size: 13px; color: #1A1A1A">组织知识：《应收账款管理制度》第 4 条</div>
+            </div>
+          </aside>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isMemory}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; max-width: 1100px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700">记忆</h1>
+            <span style="font-size: 13px; color: #5F6368">Agent 只记你亲口说过的内容。你可以随时查看、修改或删除。</span>
+            <div style="flex: 1"></div>
+            <button onClick="{{toggleMemory}}" style="{{memToggleStyle}}">{{memToggleLabel}}</button>
+            <button style="height: 40px; padding: 0 14px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; font-size: 13px">开启无痕会话</button>
+            <button style="height: 40px; padding: 0 14px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; font-size: 13px">导出全部</button>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+            <div style="flex: 1 1 260px; max-width: 320px; display: flex; flex-direction: column; gap: 6px">
+              <div style="font-size: 12px; font-weight: 600; color: #5F6368; padding-bottom: 4px">我的记忆文件</div>
+              <sc-for list="{{memFiles}}" as="f" hint-placeholder-count="4">
+                <button onClick="{{f.pick}}" style="{{f.style}}">
+                  <span style="font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 600">{{f.path}}</span>
+                  <span style="font-size: 12px; color: #5F6368">{{f.desc}}</span>
+                </button>
+              </sc-for>
+            </div>
+            <div style="flex: 999 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+                <span style="font-family: ui-monospace, Menlo, monospace; font-weight: 700">{{memCurrent.path}}</span>
+                <span style="font-size: 12px; color: #5F6368">版本 {{memCurrent.version}} · 更新于 {{memCurrent.updated}}</span>
+                <div style="flex: 1"></div>
+                <button style="height: 36px; padding: 0 12px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; font-size: 13px">编辑</button>
+                <button style="height: 36px; padding: 0 12px; border: 1px solid #D6D6D2; border-radius: 8px; background: #FFFFFF; font-size: 13px">历史版本</button>
+              </div>
+              <sc-for list="{{memCurrent.lines}}" as="ln" hint-placeholder-count="3">
+                <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #F8F8F6">
+                  <span style="flex: 1 1 240px">{{ln.text}}</span>
+                  <span style="font-size: 12px; color: #5F6368">{{ln.src}}</span>
+                  <button aria-label="删除这条记忆" style="width: 32px; height: 32px; border: none; background: transparent; color: #5F6368; display: flex; align-items: center; justify-content: center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"></path></svg>
+                  </button>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+            <div style="background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+              <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700">组织知识库</span><span style="font-size: 12px; color: #5F6368">由管理员维护 · 按你的权限可见</span></div>
+              <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>财务制度（企业知识库）</span><span style="color: #166534">今天 06:00 已同步</span></div>
+              <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>销售手册（共享网盘）</span><span style="color: #166534">今天 06:00 已同步</span></div>
+              <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>ERP 操作指南</span><span style="color: #166534">昨天 06:00 已同步</span></div>
+            </div>
+            <div style="background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+              <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700">技能</span><span style="font-size: 12px; color: #5F6368">做顺手的流程，确认后保存为可复用步骤</span></div>
+              <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>导出月度逾期应收并按负责人汇总</span><span style="color: #5F6368">我的 · v2</span></div>
+              <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>发起付款申请（OA）</span><span style="color: #5F6368">部门共享 · v1</span></div>
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 8px 10px; background: #EEF2FF; border-radius: 8px; color: #2F4AB8">
+                <span style="flex: 1">Agent 建议：把「11 月逾期应收跟进」保存为技能</span>
+                <button style="height: 32px; padding: 0 12px; border: none; border-radius: 6px; background: #3B5BDB; color: #FFFFFF; font-size: 12px; font-weight: 600">保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isConnectors}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; max-width: 1100px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700">连接器</h1>
+            <span style="font-size: 13px; color: #5F6368">公司系统不需要做任何改造：有接口走接口，没接口由平台操作网页或桌面客户端。始终以你的身份执行。</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px">
+              <span style="width: 10px; height: 10px; border-radius: 50%; background: #15803D"></span>
+              <span style="font-weight: 600">Edge Connector · 公司机房 01</span>
+              <span style="font-size: 13px; color: #5F6368">内网接口、数据库、网页系统经此接入 · 主动外连，无需开放端口</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px">
+              <span style="width: 10px; height: 10px; border-radius: 50%; background: #15803D"></span>
+              <span style="font-weight: 600">桌面执行节点池 · 2 台 Windows</span>
+              <span style="font-size: 13px; color: #5F6368">1 台空闲 · 已装：开票客户端、WMS 客户端 · 每步截图留痕</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #5F6368; align-items: center">
+            <span>接入方式：</span>
+            <span style="padding: 2px 8px; border-radius: 6px; background: #E7F0FF; color: #1D4ED8">接口</span>
+            <span style="padding: 2px 8px; border-radius: 6px; background: #ECFDF3; color: #166534">数据交换</span>
+            <span style="padding: 2px 8px; border-radius: 6px; background: #F4EBFF; color: #6941C6">网页自动化</span>
+            <span style="padding: 2px 8px; border-radius: 6px; background: #FFF4E5; color: #9A3412">桌面客户端</span>
+            <span style="padding: 2px 8px; border-radius: 6px; background: #F1F1EE; color: #3F4347">人工兜底</span>
+            <div style="flex: 1"></div>
+            <a href="#" style="font-size: 13px">查看调用日志与截图</a>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+            <sc-for list="{{connectors}}" as="c" hint-placeholder-count="6">
+              <div style="background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+                <div style="display: flex; align-items: center; gap: 10px">
+                  <div style="width: 36px; height: 36px; border-radius: 8px; background: #F1F1EE; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">{{c.short}}</div>
+                  <div style="flex: 1; min-width: 0">
+                    <div style="font-weight: 600">{{c.name}}</div>
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px">
+                      <span style="{{c.chStyle}}">{{c.channel}}</span>
+                      <span style="font-size: 12px; color: #5F6368">{{c.via}}</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="font-size: 13px; color: #1A1A1A">{{c.tools}}</div>
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span style="{{c.badge}}">{{c.status}}</span>
+                  <div style="flex: 1"></div>
+                  <sc-if value="{{c.needAuth}}" hint-placeholder-val="{{ false }}">
+                    <button onClick="{{c.auth}}" style="height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: #3B5BDB; color: #FFFFFF; font-size: 13px; font-weight: 600">授权</button>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isSchedules}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; max-width: 1100px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700">定时任务</h1>
+            <span style="font-size: 13px; color: #5F6368">到点自动开始一个任务；正式提交类操作仍会等你确认。</span>
+            <div style="flex: 1"></div>
+            <button style="height: 40px; padding: 0 16px; border: none; border-radius: 8px; background: #3B5BDB; color: #FFFFFF; font-weight: 600">新建定时任务</button>
+          </div>
+          <div style="background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; overflow-x: auto">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px">
+              <thead>
+                <tr style="text-align: left; color: #5F6368">
+                  <th style="padding: 12px 16px; font-weight: 600; border-bottom: 1px solid #E5E5E2">任务</th>
+                  <th style="padding: 12px 16px; font-weight: 600; border-bottom: 1px solid #E5E5E2">触发方式</th>
+                  <th style="padding: 12px 16px; font-weight: 600; border-bottom: 1px solid #E5E5E2">下次运行</th>
+                  <th style="padding: 12px 16px; font-weight: 600; border-bottom: 1px solid #E5E5E2">上次结果</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{schedules}}" as="r" hint-placeholder-count="3">
+                  <tr>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #F0F0EC; font-weight: 500">{{r.name}}</td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #F0F0EC; color: #5F6368">{{r.trigger}}</td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #F0F0EC">{{r.next}}</td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #F0F0EC"><span style="{{r.badge}}">{{r.last}}</span></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </sc-if>
+
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { view: 'chat', approval: 'pending', memFile: 'preferences', memOn: true, oaAuth: false };
+  }
+  badge(fg, bg) {
+    return 'font-size: 11px; font-weight: 600; color: ' + fg + '; background: ' + bg + '; padding: 2px 8px; border-radius: 999px; white-space: nowrap';
+  }
+  renderVals() {
+    var s = this.state;
+    var self = this;
+    var go = function (v) { return function (e) { if (e && e.preventDefault) e.preventDefault(); self.setState({ view: v }); }; };
+    var navBase = 'height: 44px; border: none; border-radius: 8px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; text-align: left; ';
+    var navDefs = [
+      { id: 'chat', label: '对话', hint: s.approval === 'pending' ? '1 项待确认' : '' },
+      { id: 'memory', label: '记忆', hint: '4 个文件' },
+      { id: 'connectors', label: '连接器', hint: s.oaAuth ? '9 个' : '8 个已连' },
+      { id: 'schedules', label: '定时任务', hint: '3 个' }
+    ];
+    var navItems = navDefs.map(function (n) {
+      var on = s.view === n.id;
+      return { label: n.label, hint: n.hint, pick: go(n.id), style: navBase + (on ? 'background: #EEF2FF; color: #2F4AB8; font-weight: 600' : 'background: transparent; color: #1A1A1A') };
+    });
+
+    var runMap = {
+      pending: { t: '等待你确认', fg: '#92400E', bg: '#FEF3C7' },
+      approved: { t: '已完成', fg: '#166534', bg: '#DCFCE7' },
+      rejected: { t: '已停止', fg: '#B42318', bg: '#FEE4E2' }
+    };
+    var run = runMap[s.approval];
+    var sBase = 'width: 100%; min-height: 44px; border: none; border-radius: 8px; padding: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; color: #1A1A1A; ';
+    var sessDefs = [
+      { title: '11 月逾期应收跟进', st: run.t, fg: run.fg, bg: run.bg, active: true },
+      { title: '合同条款比对（3 份）', st: '运行中', fg: '#1D4ED8', bg: '#DBEAFE' },
+      { title: '销售周报汇总', st: '定时 · 完成', fg: '#5B21B6', bg: '#EDE9FE' },
+      { title: '新员工入职资料整理', st: '已完成', fg: '#166534', bg: '#DCFCE7' },
+      { title: '供应商对账差异排查', st: '已完成', fg: '#166534', bg: '#DCFCE7' }
+    ];
+    var sessions = sessDefs.map(function (x) {
+      return { title: x.title, status: x.st, badge: self.badge(x.fg, x.bg), open: go('chat'), style: sBase + (x.active && s.view === 'chat' ? 'background: #F1F1EE' : 'background: transparent') };
+    });
+
+    var dotDone = 'width: 16px; height: 16px; border-radius: 50%; background: #15803D; flex: none';
+    var dotWait = 'width: 16px; height: 16px; border-radius: 50%; background: #F59E0B; flex: none';
+    var dotTodo = 'width: 16px; height: 16px; border-radius: 50%; border: 2px solid #C9C9C4; box-sizing: border-box; flex: none';
+    var dotStop = 'width: 16px; height: 16px; border-radius: 50%; background: #B42318; flex: none';
+    var tDone = 'color: #1A1A1A';
+    var tDim = 'color: #5F6368';
+    var sendDot = s.approval === 'pending' ? dotWait : (s.approval === 'approved' ? dotDone : dotStop);
+    var sendLabel = s.approval === 'pending' ? '发送提醒（等待你确认）' : (s.approval === 'approved' ? '发送提醒' : '发送提醒（已拒绝）');
+    var steps = [
+      { label: '查询逾期应收', dot: dotDone, text: tDone },
+      { label: '生成汇总表', dot: dotDone, text: tDone },
+      { label: sendLabel, dot: sendDot, text: tDone },
+      { label: '汇报结果', dot: s.approval === 'pending' ? dotTodo : dotDone, text: s.approval === 'pending' ? tDim : tDone }
+    ];
+
+    var mem = {
+      profile: { path: '/profile.md', desc: '你是谁、做什么', version: 3, updated: '11-20', lines: [
+        { text: '财务部应收主管，负责华东区客户', src: '你说的 · 11-12' },
+        { text: '直属上级是王总监', src: '你说的 · 11-12' },
+        { text: '常用系统：ERP、CRM、企业微信', src: '你说的 · 11-20' } ] },
+      preferences: { path: '/preferences.md', desc: '你希望 Agent 怎么做', version: 5, updated: '今天 14:31', lines: [
+        { text: '报表默认用 Excel，金额保留两位小数', src: '你说的 · 11-15' },
+        { text: '应收类报表按销售负责人汇总', src: '你说的 · 今天 14:31' },
+        { text: '回复先给结论，再给明细', src: '你说的 · 11-18' } ] },
+      area: { path: '/areas/应收管理.md', desc: '长期在做的事', version: 2, updated: '11-21', lines: [
+        { text: '每月 5 日前完成上月逾期应收清理', src: '你说的 · 11-03' },
+        { text: '逾期超过 90 天的客户需抄送法务', src: '你说的 · 11-21' } ] },
+      people: { path: '/people/王总监.md', desc: '常打交道的人', version: 1, updated: '11-12', lines: [
+        { text: '财务总监，你的直属上级', src: '你说的 · 11-12' },
+        { text: '周报每周一上午发给他', src: '你说的 · 11-12' } ] }
+    };
+    var fBase = 'width: 100%; min-height: 56px; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: #1A1A1A; ';
+    var memFiles = ['profile', 'preferences', 'area', 'people'].map(function (k) {
+      var on = s.memFile === k;
+      return { path: mem[k].path, desc: mem[k].desc, pick: function () { self.setState({ memFile: k }); }, style: fBase + (on ? 'background: #FFFFFF; border: 1.5px solid #3B5BDB' : 'background: #FFFFFF; border: 1px solid #E5E5E2') };
+    });
+
+    var authStyle = function (ok) { return ok ? self.badge('#166534', '#DCFCE7') : self.badge('#92400E', '#FEF3C7'); };
+    var chMap = {
+      api: { t: '接口', fg: '#1D4ED8', bg: '#E7F0FF' },
+      data: { t: '数据交换', fg: '#166534', bg: '#ECFDF3' },
+      web: { t: '网页自动化', fg: '#6941C6', bg: '#F4EBFF' },
+      desk: { t: '桌面客户端', fg: '#9A3412', bg: '#FFF4E5' },
+      human: { t: '人工兜底', fg: '#3F4347', bg: '#F1F1EE' }
+    };
+    var connectors = [
+      { short: 'ERP', name: 'ERP 系统', ch: 'api', via: '内网 · 经 Edge', tools: '查询应收 / 应付、导出报表（6 个工具）', status: '已连接 · 以你的身份', ok: true },
+      { short: '企', name: '企业微信', ch: 'api', via: '公网 · OAuth', tools: '发消息、查通讯录（4 个工具）', status: '已授权', ok: true },
+      { short: 'CRM', name: 'CRM', ch: 'api', via: '公网 · OAuth', tools: '查客户、建跟进任务（5 个工具）', status: '已授权', ok: true },
+      { short: 'OA', name: 'OA 审批（无接口）', ch: 'web', via: '内网 · 经 Edge', tools: '发起付款 / 报销申请并上传发票附件', status: s.oaAuth ? '已授权' : '未授权', ok: s.oaAuth, need: !s.oaAuth },
+      { short: '合', name: '合同管理系统（无接口）', ch: 'web', via: '内网 · 经 Edge', tools: '新建合同、上传扫描件，提交后回读确认', status: '已连接 · 每日健康检查通过', ok: true },
+      { short: '仓', name: '仓储 WMS', ch: 'data', via: '中间库 · 只读视图 + 中间表', tools: '查库存；写入库单中间表，由 WMS 自行导入', status: '已连接', ok: true },
+      { short: '票', name: '开票客户端（桌面软件）', ch: 'desk', via: '桌面执行节点', tools: '按订单准备开票信息，最终开具由人点击', status: '仅准备 · 人工提交', ok: true },
+      { short: '银', name: '网银对账', ch: 'human', via: '需 U 盾，不自动登录', tools: '你下载对账单后，Agent 自动核对并标出差异', status: '人工兜底', ok: true },
+      { short: '库', name: '企业知识库', ch: 'api', via: '公网 · 管理员配置', tools: '检索制度与手册（只读）', status: '已同步', ok: true }
+    ].map(function (c) {
+      var ch = chMap[c.ch];
+      return { short: c.short, name: c.name, via: c.via, channel: ch.t, chStyle: 'font-size: 11px; font-weight: 600; color: ' + ch.fg + '; background: ' + ch.bg + '; padding: 1px 6px; border-radius: 4px; white-space: nowrap', tools: c.tools, status: c.status, badge: authStyle(c.ok), needAuth: !!c.need, auth: function () { self.setState({ oaAuth: true }); } };
+    });
+
+    var schedules = [
+      { name: '汇总上周销售周报并发给王总监（发送前确认）', trigger: '每周一 08:47', next: '11-30 08:47', last: '成功', badge: self.badge('#166534', '#DCFCE7') },
+      { name: '检查新增逾期应收，推送给我', trigger: '每天 17:52', next: '今天 17:52', last: '成功', badge: self.badge('#166534', '#DCFCE7') },
+      { name: '新建紧急工单时自动分派', trigger: 'Webhook · 工单系统', next: '事件触发', last: '等待确认 1 项', badge: self.badge('#92400E', '#FEF3C7') }
+    ];
+
+    return {
+      navItems: navItems,
+      sessions: sessions,
+      newTask: go('chat'),
+      goMemory: go('memory'),
+      isChat: s.view === 'chat',
+      isMemory: s.view === 'memory',
+      isConnectors: s.view === 'connectors',
+      isSchedules: s.view === 'schedules',
+      pending: s.approval === 'pending',
+      approved: s.approval === 'approved',
+      rejected: s.approval === 'rejected',
+      approve: function () { self.setState({ approval: 'approved' }); },
+      reject: function () { self.setState({ approval: 'rejected' }); },
+      runStatus: run.t,
+      runBadge: self.badge(run.fg, run.bg),
+      steps: steps,
+      memFiles: memFiles,
+      memCurrent: mem[s.memFile],
+      toggleMemory: function () { self.setState({ memOn: !s.memOn }); },
+      memToggleLabel: s.memOn ? '记忆：已开启' : '记忆：已关闭',
+      memToggleStyle: 'height: 40px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; ' + (s.memOn ? 'border: 1px solid #BBE5C8; background: #F0FDF4; color: #166534' : 'border: 1px solid #D6D6D2; background: #FFFFFF; color: #5F6368'),
+      connectors: connectors,
+      schedules: schedules
+    };
+  }
+}
+</script>
+</body>
+</html>

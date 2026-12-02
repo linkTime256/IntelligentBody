@@ -1,0 +1,25 @@
+# 智能躯体 · 一键部署
+#   1. 复制 .env.example 为 .env，至少填写 ADMIN_PASSWORD 和 ZQ_MASTER_KEY
+#   2. docker compose up -d
+#   3. 打开 http://服务器地址:8787，用 admin 和 ADMIN_PASSWORD 登录
+#
+# 云端电脑默认是"本机模式"（在应用容器里执行命令）。要让每个任务在独立的加固容器里运行，
+# 把 .env 里的 SANDBOX_DRIVER 改为 docker，并：
+#   - 取消下面 docker.sock 那一行的注释（应用需要能创建容器）
+#   - 在 .env 里设置 SANDBOX_HOST_DATA_DIR=本目录 data 文件夹的绝对路径（例如 /opt/zq/data）
+#   - 在 .env 里设置 SANDBOX_EGRESS_IMAGE=zhineng-quti:latest（出口代理直接用本镜像）
+services:
+  app:
+    build: .
+    image: zhineng-quti:latest
+    container_name: zhineng-quti
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: 8787
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+      # - /var/run/docker.sock:/var/run/docker.sock

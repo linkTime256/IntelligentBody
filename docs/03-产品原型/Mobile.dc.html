@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>智能躯体 · 手机端审批</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B5BDB}a:hover{color:#2F4AB8}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F6F4; font-family: Inter, 'Noto Sans SC', system-ui, sans-serif; color: #1A1A1A; font-size: 14px; line-height: 1.55; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="padding: 16px 16px 8px">
+    <div style="background: #FFFFFF; border-radius: 16px; padding: 12px 14px; display: flex; gap: 12px; align-items: flex-start; box-shadow: 0 1px 2px rgba(0,0,0,0.06); border: 1px solid #E5E5E2">
+      <div style="width: 32px; height: 32px; border-radius: 8px; background: #3B5BDB; display: flex; align-items: center; justify-content: center; flex: none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"></path></svg>
+      </div>
+      <div style="flex: 1; min-width: 0">
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5F6368"><span>智能躯体 · 推送通知</span><span>14:57</span></div>
+        <div style="font-weight: 600; font-size: 14px">任务等待你确认</div>
+        <div style="font-size: 13px; color: #3F4347">「11 月逾期应收跟进」要给 12 位负责人发送企业微信提醒</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px">
+    <button aria-label="返回" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center; margin-left: -10px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+    </button>
+    <div style="flex: 1; min-width: 0">
+      <div style="font-weight: 700; font-size: 16px">11 月逾期应收跟进</div>
+      <div style="font-size: 12px; color: #5F6368">云端运行中 · 电脑已关闭也不影响</div>
+    </div>
+    <span style="{{runBadge}}">{{runStatus}}</span>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 12px">
+    <div style="background: #FFFFFF; border: 1px solid #E5E5E2; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 13px; font-weight: 700">已完成</div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="width: 14px; height: 14px; border-radius: 50%; background: #15803D; flex: none"></span>从 ERP 查询逾期应收（47 条）</div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="width: 14px; height: 14px; border-radius: 50%; background: #15803D; flex: none"></span>生成汇总表 · <a href="#" style="font-size: 13px">逾期应收汇总_2026-11.xlsx</a></div>
+    </div>
+
+    <sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+      <div style="background: #FFFBEB; border: 1.5px solid #F2B44C; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="font-weight: 700; color: #92400E">需要你确认</span>
+          <span style="font-size: 11px; color: #92400E; border: 1px solid #F2B44C; padding: 0 6px; border-radius: 4px">对外发送 · 不可撤回</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px; font-size: 13px">
+          <div><span style="color: #78350F">系统：</span>企业微信 · 批量发送消息</div>
+          <div><span style="color: #78350F">发送身份：</span>王敏（你本人）</div>
+          <div><span style="color: #78350F">收件人：</span>12 位销售负责人</div>
+        </div>
+        <div style="background: #FFFFFF; border: 1px solid #F5D9A8; border-radius: 8px; padding: 10px 12px; font-size: 13px">
+          【应收提醒】张磊你好，你负责的客户中有 5 笔应收已逾期超过 30 天，合计金额见附件明细。请本周五前反馈催收进展，谢谢。
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{approved}}" hint-placeholder-val="{{ false }}">
+      <div style="background: #F0FDF4; border: 1px solid #BBE5C8; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-weight: 700; color: #166534">已发送 12 条提醒</div>
+        <div style="font-size: 13px">你在手机上同意后，任务在云端继续执行完毕。回到电脑上打开，会看到同样的完整过程。</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{rejected}}" hint-placeholder-val="{{ false }}">
+      <div style="background: #FEF3F2; border: 1px solid #FDA29B; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-weight: 700; color: #B42318">已拒绝，消息没有发出</div>
+        <div style="font-size: 13px">任务停在这一步。你可以稍后在电脑或手机上告诉 Agent 怎么调整。</div>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+    <div style="padding: 12px 16px 28px; display: flex; flex-direction: column; gap: 8px; background: #FFFFFF; border-top: 1px solid #E5E5E2">
+      <button onClick="{{approve}}" style="height: 48px; border: none; border-radius: 10px; background: #3B5BDB; color: #FFFFFF; font-size: 15px; font-weight: 600">同意并发送</button>
+      <div style="display: flex; gap: 8px">
+        <button style="flex: 1; height: 44px; border: 1px solid #D6D6D2; border-radius: 10px; background: #FFFFFF; font-size: 14px; color: #1A1A1A">修改消息</button>
+        <button onClick="{{reject}}" style="flex: 1; height: 44px; border: 1px solid #D6D6D2; border-radius: 10px; background: #FFFFFF; font-size: 14px; color: #B42318">拒绝</button>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 12px 16px 28px; background: #FFFFFF; border-top: 1px solid #E5E5E2">
+      <button onClick="{{reset}}" style="width: 100%; height: 44px; border: 1px solid #D6D6D2; border-radius: 10px; background: #FFFFFF; font-size: 14px; color: #1A1A1A">重新演示</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { approval: 'pending' };
+  }
+  renderVals() {
+    var self = this;
+    var a = this.state.approval;
+    var map = {
+      pending: { t: '待确认', fg: '#92400E', bg: '#FEF3C7' },
+      approved: { t: '已完成', fg: '#166534', bg: '#DCFCE7' },
+      rejected: { t: '已停止', fg: '#B42318', bg: '#FEE4E2' }
+    };
+    var r = map[a];
+    return {
+      pending: a === 'pending',
+      approved: a === 'approved',
+      rejected: a === 'rejected',
+      done: a !== 'pending',
+      runStatus: r.t,
+      runBadge: 'font-size: 11px; font-weight: 600; color: ' + r.fg + '; background: ' + r.bg + '; padding: 2px 8px; border-radius: 999px; white-space: nowrap',
+      approve: function () { self.setState({ approval: 'approved' }); },
+      reject: function () { self.setState({ approval: 'rejected' }); },
+      reset: function () { self.setState({ approval: 'pending' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
