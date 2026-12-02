@@ -120,12 +120,30 @@ export function UsersPage() {
 function AddUser({ onDone, onCancel }: { onDone: (u: UserView) => void; onCancel: () => void }) {
   const [v, setV] = useState({ username: '', display_name: '', password: '', role: 'member' });
   const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const set = (patch: Partial<typeof v>) => {
+    setV({ ...v, ...patch });
+    setErrs((o) => {
+      const next = { ...o };
+      for (const k of Object.keys(patch)) delete next[k];
+      return next;
+    });
+  };
   const gen = () => {
     const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const pw = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => c[b % c.length]).join('') + '7';
-    setV({ ...v, password: pw });
+    set({ password: pw });
   };
   const save = async () => {
+    const next: Record<string, string> = {};
+    if (!v.username.trim()) next.username = '用户名不能为空';
+    if (!v.password.trim()) next.password = '初始密码不能为空';
+    else if (v.password.length < 8 || /^\d+$/.test(v.password) || /^[a-z]+$/i.test(v.password)) next.password = '密码至少 8 位，不能只有数字或只有字母';
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setErr('');
     try {
       onDone(await api.createUser(v));
@@ -144,24 +162,30 @@ function AddUser({ onDone, onCancel }: { onDone: (u: UserView) => void; onCancel
       <div className="form-grid">
         <label className="field">
           <span>姓名</span>
-          <input value={v.display_name} onChange={(e) => setV({ ...v, display_name: e.target.value })} placeholder="张磊" autoFocus />
+          <input value={v.display_name} onChange={(e) => set({ display_name: e.target.value })} placeholder="张磊" autoFocus />
         </label>
         <label className="field">
-          <span>用户名（登录用）</span>
-          <input value={v.username} onChange={(e) => setV({ ...v, username: e.target.value })} placeholder="zhanglei" autoComplete="off" />
+          <span>
+            用户名（登录用）<span className="req" aria-hidden="true">*</span>
+          </span>
+          <input className={errs.username ? 'invalid' : ''} value={v.username} onChange={(e) => set({ username: e.target.value })} placeholder="zhanglei" autoComplete="off" required />
+          {errs.username && <small className="field-err" role="alert">{errs.username}</small>}
         </label>
         <label className="field">
-          <span>初始密码</span>
+          <span>
+            初始密码<span className="req" aria-hidden="true">*</span>
+          </span>
           <span className="input-row">
-            <input value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} autoComplete="new-password" />
+            <input className={errs.password ? 'invalid' : ''} value={v.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" required />
             <button type="button" className="btn-quiet sm" onClick={gen}>
               随机生成
             </button>
           </span>
+          {errs.password && <small className="field-err" role="alert">{errs.password}</small>}
         </label>
         <label className="field">
           <span>角色</span>
-          <select value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>
+          <select value={v.role} onChange={(e) => set({ role: e.target.value })}>
             <option value="member">成员：只能用，看不到别人的任务</option>
             <option value="admin">管理员：还能配置模型、连接和成员</option>
           </select>
@@ -169,7 +193,7 @@ function AddUser({ onDone, onCancel }: { onDone: (u: UserView) => void; onCancel
       </div>
       {err && <p className="form-error">{err}</p>}
       <div className="save-row">
-        <button className="btn-primary" onClick={save} disabled={!v.username || !v.password}>
+        <button className="btn-primary" onClick={save}>
           添加
         </button>
         <button className="btn-quiet" onClick={onCancel}>

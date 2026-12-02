@@ -22,17 +22,43 @@ export function SettingsPage() {
   const [s, setS] = useState<(Settings & { sandbox: string }) | null>(null);
   const [saved, setSaved] = useState('');
   const [testing, setTesting] = useState(false);
+  const [errs, setErrs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     api.settings().then(setS);
   }, []);
   if (!s) return <div className="page" />;
 
+  const isLocalOllama = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test((s.openai_base_url ?? '').trim());
+
+  const validate = () => {
+    const next: Record<string, string> = {};
+    if (s.model_provider === 'anthropic') {
+      if (!s.anthropic_api_key?.trim()) next.anthropic_api_key = 'API 密钥不能为空';
+      if (!s.anthropic_model?.trim()) next.anthropic_model = '模型名不能为空';
+    } else if (s.model_provider === 'openai') {
+      if (!s.openai_base_url?.trim()) next.openai_base_url = '接口地址不能为空';
+      if (!isLocalOllama && !s.openai_api_key?.trim()) next.openai_api_key = 'API 密钥不能为空';
+      if (!s.openai_model?.trim()) next.openai_model = '模型名不能为空';
+    }
+    setErrs(next);
+    return Object.keys(next).length === 0;
+  };
+
   const set = (patch: Partial<Settings>) => {
     setS({ ...s, ...patch });
     setSaved('');
+    if (patch.model_provider) setErrs({});
+    else {
+      setErrs((o) => {
+        const next = { ...o };
+        for (const k of Object.keys(patch)) delete next[k];
+        return next;
+      });
+    }
   };
   const test = async () => {
+    if (!validate()) return;
     setTesting(true);
     setSaved('');
     try {
@@ -45,6 +71,7 @@ export function SettingsPage() {
     }
   };
   const save = async () => {
+    if (!validate()) return;
     try {
       await api.saveSettings(s);
       setSaved('已保存，新的任务会使用这个设置');
@@ -78,12 +105,18 @@ export function SettingsPage() {
         {s.model_provider === 'anthropic' && (
           <div className="form-grid one">
             <label className="field">
-              <span>API 密钥</span>
-              <input type="password" value={s.anthropic_api_key} placeholder="sk-ant-…" onChange={(e) => set({ anthropic_api_key: e.target.value })} autoComplete="off" />
+              <span>
+                API 密钥<span className="req" aria-hidden="true">*</span>
+              </span>
+              <input className={errs.anthropic_api_key ? 'invalid' : ''} type="password" value={s.anthropic_api_key} placeholder="sk-ant-…" onChange={(e) => set({ anthropic_api_key: e.target.value })} autoComplete="off" required />
+              {errs.anthropic_api_key && <small className="field-err" role="alert">{errs.anthropic_api_key}</small>}
             </label>
             <label className="field">
-              <span>模型名</span>
-              <input value={s.anthropic_model} onChange={(e) => set({ anthropic_model: e.target.value })} />
+              <span>
+                模型名<span className="req" aria-hidden="true">*</span>
+              </span>
+              <input className={errs.anthropic_model ? 'invalid' : ''} value={s.anthropic_model} onChange={(e) => set({ anthropic_model: e.target.value })} required />
+              {errs.anthropic_model && <small className="field-err" role="alert">{errs.anthropic_model}</small>}
             </label>
             <label className="field">
               <span>
@@ -107,16 +140,25 @@ export function SettingsPage() {
               </div>
             </div>
             <label className="field">
-              <span>接口地址</span>
-              <input value={s.openai_base_url} placeholder="https://api.deepseek.com/v1" onChange={(e) => set({ openai_base_url: e.target.value })} />
+              <span>
+                接口地址<span className="req" aria-hidden="true">*</span>
+              </span>
+              <input className={errs.openai_base_url ? 'invalid' : ''} value={s.openai_base_url} placeholder="https://api.deepseek.com/v1" onChange={(e) => set({ openai_base_url: e.target.value })} required />
+              {errs.openai_base_url && <small className="field-err" role="alert">{errs.openai_base_url}</small>}
             </label>
             <label className="field">
-              <span>API 密钥</span>
-              <input type="password" value={s.openai_api_key} onChange={(e) => set({ openai_api_key: e.target.value })} autoComplete="off" />
+              <span>
+                API 密钥{!isLocalOllama && <span className="req" aria-hidden="true">*</span>}
+              </span>
+              <input className={errs.openai_api_key ? 'invalid' : ''} type="password" value={s.openai_api_key} onChange={(e) => set({ openai_api_key: e.target.value })} autoComplete="off" required={!isLocalOllama} />
+              {errs.openai_api_key && <small className="field-err" role="alert">{errs.openai_api_key}</small>}
             </label>
             <label className="field">
-              <span>模型名</span>
-              <input value={s.openai_model} placeholder="按服务商文档填写，需要支持工具调用（function calling）" onChange={(e) => set({ openai_model: e.target.value })} />
+              <span>
+                模型名<span className="req" aria-hidden="true">*</span>
+              </span>
+              <input className={errs.openai_model ? 'invalid' : ''} value={s.openai_model} placeholder="按服务商文档填写，需要支持工具调用（function calling）" onChange={(e) => set({ openai_model: e.target.value })} required />
+              {errs.openai_model && <small className="field-err" role="alert">{errs.openai_model}</small>}
             </label>
             <label className="field">
               <span>

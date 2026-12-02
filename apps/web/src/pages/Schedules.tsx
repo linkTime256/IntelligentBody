@@ -58,8 +58,29 @@ const EXAMPLES = [
 function Editor({ init, onDone, onCancel }: { init: Draft; onDone: () => void; onCancel: () => void }) {
   const [d, setD] = useState(init);
   const [err, setErr] = useState('');
-  const set = (p: Partial<Draft>) => setD({ ...d, ...p });
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const set = (p: Partial<Draft>) => {
+    setD({ ...d, ...p });
+    setErrs((o) => {
+      const next = { ...o };
+      for (const k of Object.keys(p)) delete next[k];
+      if ('repeat' in p || 'time' in p || 'weekdays' in p || 'at' in p || 'cron' in p) delete next.when;
+      return next;
+    });
+  };
   const save = async () => {
+    const next: Record<string, string> = {};
+    if (!d.name.trim()) next.name = '名称不能为空';
+    if (!d.prompt.trim()) next.prompt = '请填写到时候要做什么';
+    if (['daily', 'weekdays', 'weekly', 'monthly'].includes(d.repeat) && !d.time.trim()) next.when = '请选择执行时间';
+    if (d.repeat === 'weekly' && d.weekdays.length === 0) next.when = '请至少选择一个星期';
+    if (d.repeat === 'once' && !d.at.trim()) next.when = '请选择一次性执行时间';
+    if (d.repeat === 'cron' && !d.cron.trim()) next.when = 'cron 表达式不能为空';
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setErr('');
     try {
       await api.saveSchedule({
@@ -96,16 +117,24 @@ function Editor({ init, onDone, onCancel }: { init: Draft; onDone: () => void; o
       )}
       <div className="form">
         <label>
-          名称
-          <input value={d.name} placeholder="例如：每日晨报" onChange={(e) => set({ name: e.target.value })} />
+          <span>
+            名称<span className="req" aria-hidden="true">*</span>
+          </span>
+          <input className={errs.name ? 'invalid' : ''} value={d.name} placeholder="例如：每日晨报" onChange={(e) => set({ name: e.target.value })} required />
+          {errs.name && <small className="field-err" role="alert">{errs.name}</small>}
         </label>
         <label>
-          到时候做什么
-          <textarea rows={4} value={d.prompt} placeholder="写清楚要做的事、结果发给谁。例如：汇总昨天的工单，整理成晨报发到项目群。" onChange={(e) => set({ prompt: e.target.value })} />
+          <span>
+            到时候做什么<span className="req" aria-hidden="true">*</span>
+          </span>
+          <textarea className={errs.prompt ? 'invalid' : ''} rows={4} value={d.prompt} placeholder="写清楚要做的事、结果发给谁。例如：汇总昨天的工单，整理成晨报发到项目群。" onChange={(e) => set({ prompt: e.target.value })} required />
+          {errs.prompt && <small className="field-err" role="alert">{errs.prompt}</small>}
           <small className="muted">执行时你可能不在旁边。要发消息的话，记得在「连接」里把那个群设为"不用每次确认"，否则会等你点同意。</small>
         </label>
         <div className="when">
-          <span className="when-label">什么时候</span>
+          <span className="when-label">
+            什么时候<span className="req" aria-hidden="true">*</span>
+          </span>
           <select value={d.repeat} onChange={(e) => set({ repeat: e.target.value as Repeat })} aria-label="重复方式">
             <option value="weekdays">每个工作日</option>
             <option value="daily">每天</option>
@@ -133,7 +162,7 @@ function Editor({ init, onDone, onCancel }: { init: Draft; onDone: () => void; o
               ))}
             </select>
           )}
-          {['daily', 'weekdays', 'weekly', 'monthly'].includes(d.repeat) && <input type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} aria-label="时间" />}
+          {['daily', 'weekdays', 'weekly', 'monthly'].includes(d.repeat) && <input className={errs.when ? 'invalid' : ''} type="time" value={d.time} onChange={(e) => set({ time: e.target.value })} aria-label="时间" required />}
           {d.repeat === 'every' && (
             <select value={d.every} onChange={(e) => set({ every: Number(e.target.value) })} aria-label="间隔">
               {[15, 30, 60, 120, 240, 480, 1440].map((n) => (
@@ -143,13 +172,14 @@ function Editor({ init, onDone, onCancel }: { init: Draft; onDone: () => void; o
               ))}
             </select>
           )}
-          {d.repeat === 'once' && <input type="datetime-local" value={d.at} onChange={(e) => set({ at: e.target.value })} aria-label="执行时间" />}
-          {d.repeat === 'cron' && <input value={d.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="分 时 日 月 周" aria-label="cron" className="mono" />}
+          {d.repeat === 'once' && <input className={errs.when ? 'invalid' : ''} type="datetime-local" value={d.at} onChange={(e) => set({ at: e.target.value })} aria-label="执行时间" required />}
+          {d.repeat === 'cron' && <input value={d.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="分 时 日 月 周" aria-label="cron" className={`mono${errs.when ? ' invalid' : ''}`} required />}
         </div>
+        {errs.when && <small className="field-err" role="alert">{errs.when}</small>}
       </div>
       {err && <p className="err">{err}</p>}
       <div className="save-row">
-        <button className="btn-primary" onClick={save} disabled={!d.name.trim() || !d.prompt.trim()}>
+        <button className="btn-primary" onClick={save}>
           保存
         </button>
         <button className="btn-quiet" onClick={onCancel}>

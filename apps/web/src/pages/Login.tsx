@@ -58,9 +58,18 @@ function LoginForm({ onDone }: { onDone: (u: UserView) => void }) {
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
   const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const next: Record<string, string> = {};
+    if (!username.trim()) next.username = '用户名不能为空';
+    if (!pw) next.pw = '密码不能为空';
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setBusy(true);
     setErr('');
     try {
@@ -77,7 +86,7 @@ function LoginForm({ onDone }: { onDone: (u: UserView) => void }) {
     }
   };
   return (
-    <form className="auth-form" onSubmit={submit}>
+    <form className="auth-form" onSubmit={submit} noValidate>
       <div className="auth-mobile-brand">
         <BrandMark size={30} />
         <span>智能躯体</span>
@@ -85,17 +94,23 @@ function LoginForm({ onDone }: { onDone: (u: UserView) => void }) {
       <h2>登录</h2>
       <p className="muted">用管理员给你的账号登录。</p>
       <label className="field">
-        <span>用户名</span>
-        <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus={!username} required />
+        <span>
+          用户名<span className="req" aria-hidden="true">*</span>
+        </span>
+        <input className={errs.username ? 'invalid' : ''} value={username} onChange={(e) => (setUsername(e.target.value), setErrs((o) => ({ ...o, username: '' })))} autoComplete="username" autoFocus={!username} required />
+        {errs.username && <small className="field-err" role="alert">{errs.username}</small>}
       </label>
       <div className="field">
-        <label htmlFor="login-pw">密码</label>
+        <label htmlFor="login-pw">
+          密码<span className="req" aria-hidden="true">*</span>
+        </label>
         <span className="pw-wrap">
-          <input id="login-pw" type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus={!!username} required />
+          <input id="login-pw" className={errs.pw ? 'invalid' : ''} type={show ? 'text' : 'password'} value={pw} onChange={(e) => (setPw(e.target.value), setErrs((o) => ({ ...o, pw: '' })))} autoComplete="current-password" autoFocus={!!username} required />
           <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? '隐藏密码' : '显示密码'}>
             {show ? '隐藏' : '显示'}
           </button>
         </span>
+        {errs.pw && <small className="field-err" role="alert">{errs.pw}</small>}
       </div>
       <label className="check-line">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -106,7 +121,7 @@ function LoginForm({ onDone }: { onDone: (u: UserView) => void }) {
           {err}
         </p>
       )}
-      <button className="btn-primary lg" disabled={busy || !username || !pw}>
+      <button className="btn-primary lg" disabled={busy}>
         {busy ? '正在登录…' : '登录'}
       </button>
       <p className="auth-foot muted">忘记密码请联系管理员重置。</p>
@@ -120,15 +135,30 @@ function SetupForm({ onDone }: { onDone: (u: UserView) => void }) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const strong = pw.length >= 8 && !/^\d+$/.test(pw) && !/^[a-z]+$/i.test(pw);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (pw !== pw2) return setErr('两次输入的密码不一样');
+    const next: Record<string, string> = {};
+    if (!username.trim()) next.username = '用户名不能为空';
+    if (!pw) next.pw = '密码不能为空';
+    else if (!strong) next.pw = '至少 8 位，不能只有数字或只有字母';
+    if (!pw2) next.pw2 = '请再输入一次密码';
+    else if (pw !== pw2) next.pw2 = '两次输入的密码不一样';
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setBusy(true);
     setErr('');
     try {
-      onDone(await api.setup({ username, display_name: name || undefined, password: pw }));
+      const u = await api.setup({ username, display_name: name || undefined, password: pw });
+      try {
+        localStorage.setItem('zq-last-user', u.username);
+      } catch {}
+      onDone(u);
     } catch (x) {
       setErr((x as Error).message);
     } finally {
@@ -136,7 +166,7 @@ function SetupForm({ onDone }: { onDone: (u: UserView) => void }) {
     }
   };
   return (
-    <form className="auth-form" onSubmit={submit}>
+    <form className="auth-form" onSubmit={submit} noValidate>
       <div className="auth-mobile-brand">
         <BrandMark size={30} />
         <span>智能躯体</span>
@@ -144,8 +174,11 @@ function SetupForm({ onDone }: { onDone: (u: UserView) => void }) {
       <h2>欢迎使用</h2>
       <p className="muted">先创建管理员账号。管理员可以配置模型、连接业务系统、添加同事的账号。</p>
       <label className="field">
-        <span>用户名</span>
-        <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+        <span>
+          用户名（登录用）<span className="req" aria-hidden="true">*</span>
+        </span>
+        <input className={errs.username ? 'invalid' : ''} value={username} onChange={(e) => (setUsername(e.target.value), setErrs((o) => ({ ...o, username: '' })))} autoComplete="username" required />
+        {errs.username && <small className="field-err" role="alert">{errs.username}</small>}
       </label>
       <div className="field">
         <label htmlFor="setup-name">
@@ -154,22 +187,31 @@ function SetupForm({ onDone }: { onDone: (u: UserView) => void }) {
         <input id="setup-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：王经理" />
       </div>
       <div className="field">
-        <label htmlFor="setup-pw">密码</label>
-        <input id="setup-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" aria-describedby="setup-pw-hint" required />
-        <small id="setup-pw-hint" className={pw ? (strong ? 'good' : 'bad') : 'muted'}>
-          {pw && !strong ? '至少 8 位，不能只有数字或只有字母' : '至少 8 位，字母和数字混合'}
-        </small>
+        <label htmlFor="setup-pw">
+          密码<span className="req" aria-hidden="true">*</span>
+        </label>
+        <input id="setup-pw" className={errs.pw ? 'invalid' : ''} type="password" value={pw} onChange={(e) => (setPw(e.target.value), setErrs((o) => ({ ...o, pw: '' })))} autoComplete="new-password" aria-describedby="setup-pw-hint" required />
+        {errs.pw ? (
+          <small className="field-err" role="alert">{errs.pw}</small>
+        ) : (
+          <small id="setup-pw-hint" className={pw ? (strong ? 'good' : 'bad') : 'muted'}>
+            {pw && !strong ? '至少 8 位，不能只有数字或只有字母' : '至少 8 位，字母和数字混合'}
+          </small>
+        )}
       </div>
       <label className="field">
-        <span>再输一次密码</span>
-        <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required />
+        <span>
+          再输一次密码<span className="req" aria-hidden="true">*</span>
+        </span>
+        <input className={errs.pw2 ? 'invalid' : ''} type="password" value={pw2} onChange={(e) => (setPw2(e.target.value), setErrs((o) => ({ ...o, pw2: '' })))} autoComplete="new-password" required />
+        {errs.pw2 && <small className="field-err" role="alert">{errs.pw2}</small>}
       </label>
       {err && (
         <p className="form-error" role="alert">
           {err}
         </p>
       )}
-      <button className="btn-primary lg" disabled={busy || !username || !strong || !pw2}>
+      <button className="btn-primary lg" disabled={busy}>
         {busy ? '正在创建…' : '创建并进入'}
       </button>
     </form>

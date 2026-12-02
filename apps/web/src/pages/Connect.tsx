@@ -7,6 +7,7 @@ type Field = {
   key: string;
   where: 'config' | 'secrets';
   label: string;
+  required?: boolean;
   help?: string;
   placeholder?: string;
   type?: 'text' | 'secret' | 'checkbox' | 'select' | 'textarea';
@@ -26,7 +27,7 @@ const BOTS: Kind[] = [
     label: '企业微信群',
     intro: '在企业微信群里加一个机器人，它就能往这个群发消息、@人。',
     steps: ['打开企业微信群 → 右上角「…」→「群机器人」→「添加机器人」→「新创建一个机器人」', '复制机器人的 Webhook 地址，粘贴到下面'],
-    fields: [{ key: 'webhook', where: 'secrets', label: 'Webhook 地址', type: 'secret', placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…' }, AUTO_SEND],
+    fields: [{ key: 'webhook', where: 'secrets', label: 'Webhook 地址', required: true, type: 'secret', placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…' }, AUTO_SEND],
   },
   {
     type: 'bot.dingtalk',
@@ -34,7 +35,7 @@ const BOTS: Kind[] = [
     intro: '在钉钉群里加一个自定义机器人。',
     steps: ['打开钉钉群 →「群设置」→「机器人」→「添加机器人」→「自定义」', '安全设置建议选「加签」，把 SEC 开头的密钥一起复制过来', '完成后复制 Webhook 地址'],
     fields: [
-      { key: 'webhook', where: 'secrets', label: 'Webhook 地址', type: 'secret', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…' },
+      { key: 'webhook', where: 'secrets', label: 'Webhook 地址', required: true, type: 'secret', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…' },
       { key: 'secret', where: 'secrets', label: '加签密钥（安全设置选了"加签"才需要）', type: 'secret', placeholder: 'SEC…' },
       { key: 'keyword', where: 'config', label: '自定义关键词（安全设置选了"关键词"才需要）', help: '消息里没有这个词时会自动加在开头' },
       AUTO_SEND,
@@ -46,7 +47,7 @@ const BOTS: Kind[] = [
     intro: '在飞书群里加一个自定义机器人。',
     steps: ['打开飞书群 →「设置」→「群机器人」→「添加机器人」→「自定义机器人」', '安全设置建议勾选「签名校验」，复制密钥', '复制 Webhook 地址'],
     fields: [
-      { key: 'webhook', where: 'secrets', label: 'Webhook 地址', type: 'secret', placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/…' },
+      { key: 'webhook', where: 'secrets', label: 'Webhook 地址', required: true, type: 'secret', placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/…' },
       { key: 'secret', where: 'secrets', label: '签名校验密钥（勾选了"签名校验"才需要）', type: 'secret' },
       { key: 'keyword', where: 'config', label: '自定义关键词（设置了才需要）' },
       AUTO_SEND,
@@ -66,11 +67,11 @@ const APPS: Kind[] = [
       '应用的「企业可信 IP」里加上本服务器的公网 IP',
     ],
     fields: [
-      { key: 'corp_id', where: 'config', label: '企业 ID', placeholder: 'ww…' },
-      { key: 'agent_id', where: 'config', label: 'AgentId', placeholder: '1000002' },
-      { key: 'secret', where: 'secrets', label: 'Secret', type: 'secret' },
-      { key: 'token', where: 'secrets', label: 'Token（接收消息用）', type: 'secret', gen: 'token' },
-      { key: 'aes_key', where: 'secrets', label: 'EncodingAESKey（接收消息用，43 位）', type: 'secret', gen: 'aes' },
+      { key: 'corp_id', where: 'config', label: '企业 ID', required: true, placeholder: 'ww…' },
+      { key: 'agent_id', where: 'config', label: 'AgentId', required: true, placeholder: '1000002' },
+      { key: 'secret', where: 'secrets', label: 'Secret', required: true, type: 'secret' },
+      { key: 'token', where: 'secrets', label: 'Token（接收消息用）', required: true, type: 'secret', gen: 'token' },
+      { key: 'aes_key', where: 'secrets', label: 'EncodingAESKey（接收消息用，43 位）', required: true, type: 'secret', gen: 'aes' },
     ],
   },
   {
@@ -85,8 +86,8 @@ const APPS: Kind[] = [
       '发布应用版本',
     ],
     fields: [
-      { key: 'app_id', where: 'config', label: 'App ID', placeholder: 'cli_…' },
-      { key: 'app_secret', where: 'secrets', label: 'App Secret', type: 'secret' },
+      { key: 'app_id', where: 'config', label: 'App ID', required: true, placeholder: 'cli_…' },
+      { key: 'app_secret', where: 'secrets', label: 'App Secret', required: true, type: 'secret' },
       { key: 'verification_token', where: 'secrets', label: 'Verification Token（事件与回调 → 加密策略）', type: 'secret' },
       { key: 'encrypt_key', where: 'secrets', label: 'Encrypt Key（设置了才需要）', type: 'secret' },
     ],
@@ -97,8 +98,8 @@ const APPS: Kind[] = [
     intro: '在钉钉里私聊它、或在群里 @它派任务，回复「同意 / 不同意」处理确认。',
     steps: ['钉钉开发者后台 →「创建应用」→ 添加「机器人」能力', '「凭证与基础信息」复制 Client ID（AppKey）和 Client Secret（AppSecret）', '机器人配置里消息接收模式选「HTTP 模式」，填下面显示的回调地址', '发布机器人'],
     fields: [
-      { key: 'app_key', where: 'config', label: 'Client ID（AppKey）', placeholder: 'ding…' },
-      { key: 'app_secret', where: 'secrets', label: 'Client Secret（AppSecret）', type: 'secret' },
+      { key: 'app_key', where: 'config', label: 'Client ID（AppKey）', required: true, placeholder: 'ding…' },
+      { key: 'app_secret', where: 'secrets', label: 'Client Secret（AppSecret）', required: true, type: 'secret' },
       { key: 'robot_code', where: 'config', label: 'RobotCode（不填默认等于 AppKey）' },
     ],
   },
@@ -111,7 +112,7 @@ const SYSTEMS: Kind[] = [
     intro: '系统有 HTTP 接口（REST / JSON）时用这种。查询直接做，新增、修改、删除会先请你确认。有接口文档（OpenAPI / Swagger）的话导入后效果最好。',
     fields: [
       { key: 'description', where: 'config', label: '这个系统是做什么的', placeholder: '例如：采购系统，可以查订单、建采购单、传发票', help: '写清楚它能做什么，AI 会据此判断什么时候用它' },
-      { key: 'base_url', where: 'config', label: '接口地址', placeholder: 'https://oa.example.com/api' },
+      { key: 'base_url', where: 'config', label: '接口地址', required: true, placeholder: 'https://oa.example.com/api' },
       {
         key: 'auth',
         where: 'config',
@@ -126,11 +127,11 @@ const SYSTEMS: Kind[] = [
           ['none', '不需要认证'],
         ],
       },
-      { key: 'token', where: 'secrets', label: '令牌', type: 'secret', show: (v) => (v.config.auth ?? 'bearer') === 'bearer' },
-      { key: 'username', where: 'secrets', label: '账号', show: (v) => v.config.auth === 'basic' },
-      { key: 'password', where: 'secrets', label: '密码', type: 'secret', show: (v) => v.config.auth === 'basic' },
-      { key: 'auth_name', where: 'config', label: '参数名', placeholder: '例如 X-API-Key 或 api_key', show: (v) => v.config.auth === 'header' || v.config.auth === 'query' },
-      { key: 'value', where: 'secrets', label: '参数值', type: 'secret', show: (v) => v.config.auth === 'header' || v.config.auth === 'query' },
+      { key: 'token', where: 'secrets', label: '令牌', required: true, type: 'secret', show: (v) => (v.config.auth ?? 'bearer') === 'bearer' },
+      { key: 'username', where: 'secrets', label: '账号', required: true, show: (v) => v.config.auth === 'basic' },
+      { key: 'password', where: 'secrets', label: '密码', required: true, type: 'secret', show: (v) => v.config.auth === 'basic' },
+      { key: 'auth_name', where: 'config', label: '参数名', required: true, placeholder: '例如 X-API-Key 或 api_key', show: (v) => v.config.auth === 'header' || v.config.auth === 'query' },
+      { key: 'value', where: 'secrets', label: '参数值', required: true, type: 'secret', show: (v) => v.config.auth === 'header' || v.config.auth === 'query' },
       { key: 'read_only', where: 'config', type: 'checkbox', label: '只读（只允许查询，不允许任何修改）' },
       { key: 'writes_need_approval', where: 'config', type: 'checkbox', label: '新增、修改前需要我确认', def: true },
     ],
@@ -141,7 +142,7 @@ const SYSTEMS: Kind[] = [
     intro: '没有接口、只能打开网页操作的系统（老 OA、报销、教务、政务平台等）。AI 会像人一样打开网页、登录、填表、点按钮。点"提交 / 保存 / 删除"之类的按钮前会先请你确认。服务器需要安装浏览器组件（见下方说明）。',
     fields: [
       { key: 'description', where: 'config', label: '这个系统是做什么的', placeholder: '例如：报销系统，可以查报销单、提交报销' },
-      { key: 'start_url', where: 'config', label: '登录页网址', placeholder: 'https://oa.example.com/login' },
+      { key: 'start_url', where: 'config', label: '登录页网址', required: true, placeholder: 'https://oa.example.com/login' },
       { key: 'username', where: 'secrets', label: '登录账号', help: '加密保存，AI 看不到，操作时自动填入' },
       { key: 'password', where: 'secrets', label: '登录密码', type: 'secret' },
     ],
@@ -163,12 +164,29 @@ function blank(kind: Kind): FormValue {
 function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; item?: IntegrationView; nodes: NodeView[]; onDone: (i: IntegrationView) => void; onCancel: () => void }) {
   const [v, setV] = useState<FormValue>(() => (item ? { name: item.name, config: { ...item.config }, secrets: { ...item.secrets } } : blank(kind)));
   const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [spec, setSpec] = useState('');
   const [specMsg, setSpecMsg] = useState('');
-  const set = (where: 'config' | 'secrets', key: string, val: unknown) => setV((o) => ({ ...o, [where]: { ...o[where], [key]: val } }));
+  const set = (where: 'config' | 'secrets', key: string, val: unknown) => {
+    setV((o) => ({ ...o, [where]: { ...o[where], [key]: val } }));
+    setErrs((o) => (o[key] ? { ...o, [key]: '' } : o));
+  };
 
   const save = async () => {
+    const next: Record<string, string> = {};
+    if (!v.name.trim()) next.name = '名称不能为空';
+    for (const f of kind.fields) {
+      if (f.show && !f.show(v)) continue;
+      if (!f.required || f.type === 'checkbox') continue;
+      const val = String(v[f.where][f.key] ?? '').trim();
+      if (!val) next[f.key] = `${f.label.replace(/（.*）/, '')}不能为空`;
+    }
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setBusy(true);
     setErr('');
     try {
@@ -210,8 +228,11 @@ function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; 
       )}
       <div className="form">
         <label>
-          名称
-          <input value={v.name} placeholder={kind.type.startsWith('bot.') ? '例如：项目群' : kind.type.startsWith('app.') ? kind.label : '例如：采购系统'} onChange={(e) => setV({ ...v, name: e.target.value })} />
+          <span>
+            名称<span className="req" aria-hidden="true">*</span>
+          </span>
+          <input className={errs.name ? 'invalid' : ''} value={v.name} placeholder={kind.type.startsWith('bot.') ? '例如：项目群' : kind.type.startsWith('app.') ? kind.label : '例如：采购系统'} onChange={(e) => (setV({ ...v, name: e.target.value }), setErrs((o) => (o.name ? { ...o, name: '' } : o)))} required />
+          {errs.name && <small className="field-err" role="alert">{errs.name}</small>}
         </label>
         {kind.fields
           .filter((f) => !f.show || f.show(v))
@@ -230,27 +251,35 @@ function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; 
             if (f.type === 'select')
               return (
                 <label key={f.key}>
-                  {f.label}
-                  <select value={val ?? f.def ?? ''} onChange={(e) => set(f.where, f.key, e.target.value)}>
+                  <span>
+                    {f.label}
+                    {f.required && <span className="req" aria-hidden="true">*</span>}
+                  </span>
+                  <select className={errs[f.key] ? 'invalid' : ''} value={val ?? f.def ?? ''} onChange={(e) => set(f.where, f.key, e.target.value)} required={f.required}>
                     {f.options!.map(([o, l]) => (
                       <option key={o} value={o}>
                         {l}
                       </option>
                     ))}
                   </select>
+                  {errs[f.key] && <small className="field-err" role="alert">{errs[f.key]}</small>}
                 </label>
               );
             return (
               <label key={f.key}>
-                {f.label}
+                <span>
+                  {f.label}
+                  {f.required && <span className="req" aria-hidden="true">*</span>}
+                </span>
                 <span className="input-row">
-                  <input type={f.type === 'secret' && !String(val ?? '').startsWith('••••') ? 'password' : 'text'} value={val ?? ''} placeholder={f.placeholder} autoComplete="off" onChange={(e) => set(f.where, f.key, e.target.value)} />
+                  <input className={errs[f.key] ? 'invalid' : ''} type={f.type === 'secret' && !String(val ?? '').startsWith('••••') ? 'password' : 'text'} value={val ?? ''} placeholder={f.placeholder} autoComplete="off" onChange={(e) => set(f.where, f.key, e.target.value)} required={f.required} />
                   {f.gen && (
                     <button type="button" className="btn-quiet sm" onClick={() => set(f.where, f.key, f.gen === 'aes' ? genAes() : genToken())}>
                       随机生成
                     </button>
                   )}
                 </span>
+                {errs[f.key] && <small className="field-err" role="alert">{errs[f.key]}</small>}
                 {f.help && <small className="muted">{f.help}</small>}
               </label>
             );
@@ -284,7 +313,7 @@ function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; 
       </div>
       {err && <p className="err">{err}</p>}
       <div className="save-row">
-        <button className="btn-primary" onClick={save} disabled={busy || !v.name.trim()}>
+        <button className="btn-primary" onClick={save} disabled={busy}>
           {busy ? '正在保存…' : '保存'}
         </button>
         <button className="btn-quiet" onClick={onCancel}>
@@ -422,6 +451,7 @@ function Nodes({ nodes, reload }: { nodes: NodeView[]; reload: () => void }) {
   const [allow, setAllow] = useState<string[]>(['http', 'ui', 'file_put', 'file_get', 'screenshot']);
   const [setupId, setSetupId] = useState<string | null>(null);
   const [err, setErr] = useState('');
+  const [nameErr, setNameErr] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
   const [localErr, setLocalErr] = useState('');
   const local = nodes.find((n) => n.local);
@@ -435,6 +465,11 @@ function Nodes({ nodes, reload }: { nodes: NodeView[]; reload: () => void }) {
   }, [waiting]);
 
   const create = async () => {
+    if (!name.trim()) {
+      setNameErr('名称不能为空');
+      return;
+    }
+    setNameErr('');
     setErr('');
     try {
       const r = await api.createNode({ name, allow, description: desc, server: location.origin });
@@ -500,8 +535,11 @@ function Nodes({ nodes, reload }: { nodes: NodeView[]; reload: () => void }) {
           </div>
           <div className="form">
             <label>
-              名称
-              <input value={name} placeholder="例如：财务室电脑" onChange={(e) => setName(e.target.value)} />
+              <span>
+                名称<span className="req" aria-hidden="true">*</span>
+              </span>
+              <input className={nameErr ? 'invalid' : ''} value={name} placeholder="例如：财务室电脑" onChange={(e) => (setName(e.target.value), setNameErr(''))} required />
+              {nameErr && <small className="field-err" role="alert">{nameErr}</small>}
             </label>
             <label>
               这台电脑上有什么
@@ -521,7 +559,7 @@ function Nodes({ nodes, reload }: { nodes: NodeView[]; reload: () => void }) {
             </fieldset>
           </div>
           {err && <p className="err">{err}</p>}
-          <button className="btn-primary" onClick={create} disabled={!name.trim()}>
+          <button className="btn-primary" onClick={create}>
             下一步：获取启动文件
           </button>
         </div>
@@ -609,11 +647,13 @@ function NodeSetup({ node, onClose, reload }: { node: NodeView; onClose: () => v
             <li>窗口里出现"已启动"，这里会自动变成"在线"，窗口保持开着</li>
           </ol>
           <label className="node-addr">
-            那台电脑通过这个地址连平台
-            <input value={server} onChange={(e) => setServer(e.target.value)} spellCheck={false} />
+            <span>
+              那台电脑通过这个地址连平台<span className="req" aria-hidden="true">*</span>
+            </span>
+            <input className={!valid ? 'invalid' : ''} value={server} onChange={(e) => setServer(e.target.value)} spellCheck={false} required />
           </label>
           {LOCAL_HOSTS.test(addr) && <p className="warn-note">这个地址只有平台这台电脑自己能打开。如果是另一台电脑，请改成平台电脑的局域网地址，例如 http://192.168.1.20:8787。</p>}
-          {!valid && <p className="err">地址格式不对，应该像 http://192.168.1.20:8787</p>}
+          {!valid && <p className="err">{!addr ? '平台地址不能为空' : '地址格式不对，应该像 http://192.168.1.20:8787'}</p>}
           <div className="node-dl">
             <a className={`btn-primary${valid ? '' : ' disabled'}`} href={valid ? api.nodeLauncher(node.id, addr) : undefined} download>
               下载启动文件（Windows）
@@ -668,13 +708,18 @@ function Contacts() {
   const [list, setList] = useState<ContactView[]>([]);
   const [users, setUsers] = useState<UserView[]>([]);
   const [draft, setDraft] = useState<Partial<ContactView>>({});
+  const [draftErr, setDraftErr] = useState('');
   const load = () => api.contacts().then(setList);
   useEffect(() => {
     load();
     api.users().then(setUsers).catch(() => {});
   }, []);
   const save = async (c: Partial<ContactView>) => {
-    if (!c.name?.trim()) return;
+    if (!c.name?.trim()) {
+      if (!c.id) setDraftErr('姓名不能为空');
+      return;
+    }
+    setDraftErr('');
     await api.saveContact(c);
     if (!c.id) setDraft({});
     load();
@@ -694,8 +739,11 @@ function Contacts() {
         <table className="ctable">
           <thead>
             <tr>
-              {cols.map(([, l]) => (
-                <th key={l}>{l}</th>
+              {cols.map(([k, l]) => (
+                <th key={l}>
+                  {l}
+                  {k === 'name' && <span className="req" aria-hidden="true">*</span>}
+                </th>
               ))}
               <th>平台账号</th>
               <th />
@@ -708,14 +756,14 @@ function Contacts() {
             <tr className="new">
               {cols.map(([k, , ph]) => (
                 <td key={k}>
-                  <input value={(draft[k] as string) ?? ''} placeholder={ph} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save(draft)} aria-label={k} />
+                  <input className={k === 'name' && draftErr ? 'invalid' : ''} value={(draft[k] as string) ?? ''} placeholder={ph} onChange={(e) => (setDraft({ ...draft, [k]: e.target.value }), k === 'name' && setDraftErr(''))} onKeyDown={(e) => e.key === 'Enter' && save(draft)} aria-label={k} required={k === 'name'} />
                 </td>
               ))}
               <td>
                 <UserSelect users={users} value={draft.user_id ?? ''} onChange={(v) => setDraft({ ...draft, user_id: v })} />
               </td>
               <td>
-                <button className="btn-quiet sm" onClick={() => save(draft)} disabled={!draft.name?.trim()}>
+                <button className="btn-quiet sm" onClick={() => save(draft)}>
                   添加
                 </button>
               </td>
@@ -723,6 +771,7 @@ function Contacts() {
           </tbody>
         </table>
       </div>
+      {draftErr && <p className="field-err" role="alert">{draftErr}</p>}
     </>
   );
 }

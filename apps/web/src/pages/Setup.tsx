@@ -99,6 +99,8 @@ function ModelStep({ s, onDone }: { s: Settings; onDone: () => void }) {
   const [base, setBase] = useState(same && p.id === 'other' ? s.openai_base_url : p.base);
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState<{ text?: { ok: boolean; message: string }; vision?: { ok: boolean; message: string } }>({});
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const clearErr = (k: string) => setErrs((o) => (o[k] ? { ...o, [k]: '' } : o));
   const choose = (id: string) => {
     const q = PRESETS.find((x) => x.id === id)!;
     setPreset(id);
@@ -107,12 +109,22 @@ function ModelStep({ s, onDone }: { s: Settings; onDone: () => void }) {
     setModel(keep ? (q.provider === 'anthropic' ? s.anthropic_model : s.openai_model) : q.model);
     setBase(keep && id === 'other' ? s.openai_base_url : q.base);
     setRes({});
+    setErrs({});
   };
   const patch = (): Partial<Settings> =>
     p.provider === 'anthropic'
       ? { model_provider: 'anthropic', anthropic_api_key: key, anthropic_model: model }
       : { model_provider: 'openai', openai_api_key: key, openai_model: model, openai_base_url: base };
   const run = async () => {
+    const next: Record<string, string> = {};
+    if (!key.trim()) next.key = 'API Key 不能为空';
+    if (p.id === 'other' && !base.trim()) next.base = '接口地址不能为空';
+    if (!model.trim()) next.model = '模型名称不能为空';
+    if (Object.keys(next).length) {
+      setErrs(next);
+      return;
+    }
+    setErrs({});
     setRes({});
     setBusy('正在测试 AI 能不能用…');
     const text = await api.testModel(patch()).catch((e) => ({ ok: false, message: (e as Error).message }));
@@ -137,28 +149,37 @@ function ModelStep({ s, onDone }: { s: Settings; onDone: () => void }) {
       <div className="form">
         <label>
           <span className="label-row">
-            API Key
+            <span>
+              API Key<span className="req" aria-hidden="true">*</span>
+            </span>
             {p.link && (
               <a href={p.link} target="_blank" rel="noreferrer" className="small-link">
                 去哪里拿？
               </a>
             )}
           </span>
-          <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="粘贴你的 API Key" autoComplete="off" spellCheck={false} />
+          <input className={errs.key ? 'invalid' : ''} value={key} onChange={(e) => (setKey(e.target.value), clearErr('key'))} placeholder="粘贴你的 API Key" autoComplete="off" spellCheck={false} required />
+          {errs.key && <small className="field-err" role="alert">{errs.key}</small>}
         </label>
         {p.id === 'other' && (
           <label>
-            接口地址
-            <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="https://api.deepseek.com/v1" spellCheck={false} />
+            <span>
+              接口地址<span className="req" aria-hidden="true">*</span>
+            </span>
+            <input className={errs.base ? 'invalid' : ''} value={base} onChange={(e) => (setBase(e.target.value), clearErr('base'))} placeholder="https://api.deepseek.com/v1" spellCheck={false} required />
+            {errs.base && <small className="field-err" role="alert">{errs.base}</small>}
           </label>
         )}
         <label>
-          模型名称
-          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={p.model || '按服务商文档填写'} spellCheck={false} />
+          <span>
+            模型名称<span className="req" aria-hidden="true">*</span>
+          </span>
+          <input className={errs.model ? 'invalid' : ''} value={model} onChange={(e) => (setModel(e.target.value), clearErr('model'))} placeholder={p.model || '按服务商文档填写'} spellCheck={false} required />
+          {errs.model && <small className="field-err" role="alert">{errs.model}</small>}
         </label>
       </div>
       <div className="setup-actions">
-        <button className="btn-primary" disabled={!!busy || !key.trim() || !model.trim() || (p.id === 'other' && !base.trim())} onClick={run}>
+        <button className="btn-primary" disabled={!!busy} onClick={run}>
           {busy ? busy : '保存并测试'}
         </button>
       </div>

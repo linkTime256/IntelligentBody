@@ -879,3 +879,9 @@ input::placeholder, textarea::placeholder { color: #a3a6aa; }
 /* 电脑没连上是"提醒"，不是"要你点头"：用淡黄，不用朱红 */
 .rail-pc.off { color: #7a5200; background: #fff7e3; border-color: #f0d9a2; }
 .rail-pc.off .dot { background: #d29a1e; box-shadow: 0 0 0 3px #f8e8c2; }
+
+/* 表单必填红星与字段级校验提醒 */
+.req { color: var(--fail); margin-left: 3px; font-weight: 700; }
+.field-err { display: block; color: var(--fail); font-size: 12.5px; font-weight: 400; line-height: 1.45; margin-top: 3px; }
+input.invalid, textarea.invalid, select.invalid { border-color: var(--fail) !important; background: #fffafa; }
+input.invalid:focus, textarea.invalid:focus, select.invalid:focus { box-shadow: 0 0 0 2px var(--fail-tint); }
