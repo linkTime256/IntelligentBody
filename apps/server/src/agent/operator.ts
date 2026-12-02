@@ -2,6 +2,7 @@
 // 不针对任何具体软件；能识别的控件在截图上标编号，自己画界面的软件按坐标点。
 // 做了收不回的动作（发送、提交、删除、付款）之前会停下来，等用户确认后再继续。
 import crypto from 'node:crypto';
+import { config } from '../config.ts';
 import { sandbox } from '../sandbox/index.ts';
 import * as repo from '../store/repo.ts';
 import { runJob } from '../nodes/hub.ts';
@@ -36,7 +37,7 @@ export type Action =
   | { type: 'done'; summary: string }
   | { type: 'fail'; reason: string }
   | { type: 'ask_user'; question: string };
-export type Decision = { thought: string; action: Action; irreversible?: boolean; expect?: string };
+export type Decision = { thought: string; action: Action; actions?: Action[]; irreversible?: boolean; expect?: string };
 
 type Step = { n: number; thought: string; action: string; result: string };
 type Op = {
@@ -44,31 +45,80 @@ type Op = {
   sessionId: string;
   nodeId: string;
   goal: string;
+  targetWindow?: string;
   doneWhen?: string;
   lastActEnd: number; // 我们最后一次动手结束的时间（判断"人在用电脑"用）
   lastSig?: string;
   lastActType?: string;
   noChange: number;
   doneRejected: number;
+  recentKeys: string[];
   history: Step[];
   shots: number;
   pending?: { decision: Decision; obs: Observation; image: string; desc: string; app?: string };
   updated: number;
 };
 
-export type OpCtx = { sessionId: string; signal?: AbortSignal; progress?: (text: string, image?: string) => void };
+export type OpCtx = { sessionId: string; runId?: string; signal?: AbortSignal; progress?: (text: string, image?: string) => void };
 
 const ops = new Map<string, Op>();
-const MAX_STEPS_PER_CALL = 25;
+const runVisionSteps = new Map<string, number>();
+const MAX_STEPS_PER_CALL = 15;
+const MAX_BATCH_ACTIONS = 4;
 const MAX_HISTORY_IN_PROMPT = 14;
 
-export function getOp(id: string) {
-  return ops.get(id);
+function persistOp(op: Op) {
+  const safe: Op = {
+    ...op,
+    pending: op.pending
+      ? {
+          ...op.pending,
+          obs: { ...op.pending.obs, data: '' }, // 不把 base64 截图大字符串塞进 SQLite
+        }
+      : undefined,
+  };
+  repo.saveOperatorOp(op.id, 'operator', op.sessionId, safe, op.updated);
+}
+
+export function getOp(id: string): Op | undefined {
+  let op = ops.get(id);
+  if (!op) {
+    op = repo.loadOperatorOp<Op>(id, 'operator');
+    if (op) {
+      if (!Array.isArray(op.recentKeys)) op.recentKeys = [];
+      ops.set(id, op);
+    }
+  }
+  return op;
+}
+
+export function actionKey(a: Action): string {
+  switch (a.type) {
+    case 'click':
+      return a.mark ? `click:m:${a.mark}` : `click:xy:${Math.round((a.x ?? 0) / 10) * 10},${Math.round((a.y ?? 0) / 10) * 10}`;
+    case 'focus_window':
+      return `focus:${a.title}`;
+    case 'launch':
+      return `launch:${a.app}`;
+    case 'key':
+      return `key:${a.keys.toLowerCase()}`;
+    case 'type':
+      return `type:${a.text.slice(0, 30)}`;
+    case 'scroll':
+      return `scroll:${a.direction}:${a.mark ?? ''}`;
+    default:
+      return a.type;
+  }
+}
+
+export function resetRunVisionSteps(runId: string) {
+  runVisionSteps.delete(runId);
 }
 
 function gc() {
   const cutoff = Date.now() - 2 * 3600_000;
   for (const [k, v] of ops) if (v.updated < cutoff) ops.delete(k);
+  repo.pruneOperatorOps(cutoff);
 }
 
 // 模型的想法里常带"3 号""[12]"这类内部编号，给人看之前去掉
@@ -212,11 +262,12 @@ ${doneWhen ? `做完的标志：屏幕上能看到「${doneWhen}」（系统会�
 1. 先看屏幕上已经开着什么。软件已经打开、已经登录，就直接接着用。绝对不要重新启动已经在运行的软件、不要重新登录、不要关闭或结束任何程序、不要改系统设置。
 2. 要用的软件不在这块屏幕上：它在"打开的窗口"列表里，就用 focus_window 切过去；列表里没有、确实没在运行，才用 launch。
 3. 需要输入密码、扫码登录、出现验证码，或者你拿不准该怎么做，用 ask_user 停下来问用户。
-4. 每次只做一个动作。一定优先点编号（mark，红框或蓝框都可以）；只有要点的东西完全没有编号（比如没有字的小图标），才用 0~1000 的相对坐标（截图左上角 0,0，右下角 1000,1000）。
-5. 打字之前，先确认光标已经在要输入的框里。打字用 type，按键用 key（例如 enter、ctrl+f、esc、ctrl+a）。
-6. 发送消息、提交表单、保存修改、删除、付款、确认订单这类做了就收不回的动作，irreversible 必须是 true，系统会先请用户确认。
-7. 对照上一步的"预期"看画面：没有按预期变化就换个办法；同一件事连续 3 次不成功，用 fail 说明卡在哪里。
-8. 只有在屏幕上亲眼看到目标已经达成，才能用 done，summary 里写清看到的结果。
+4. 优先点编号（mark，红框或蓝框都可以）；只有要点的东西完全没有编号（比如没有字的小图标），才用 0~1000 的相对坐标（截图左上角 0,0，右下角 1000,1000）。
+5. 优先用快捷键（例如搜索用 ctrl+f、全选用 ctrl+a、保存用 ctrl+s、确认用 enter）。如果有连续、确定的几个小动作（最多 4 步，例如先 focus_window 再按 ctrl+f 再输入文字再 wait），可以用 actions 数组一次性返回，减少重复截屏；但遇到需要确认的不可逆动作必须单独返回。
+6. 打字之前，先确认光标已经在要输入的框里。打字用 type，按键用 key（例如 enter、ctrl+f、esc、ctrl+a）。
+7. 发送消息、提交表单、保存修改、删除、付款、确认订单这类做了就收不回的动作，irreversible 必须是 true，系统会先请用户确认。
+8. 对照上一步的"预期"看画面：没有按预期变化就换个办法；同一件事连续 3 次不成功，用 fail 说明卡在哪里。
+9. 只有在屏幕上亲眼看到目标已经达成，才能用 done，summary 里写清看到的结果。
 
 当前前台窗口：${obs.foreground || '（未知）'}
 打开的窗口：${(obs.windows ?? []).join('、') || '（未知）'}
@@ -227,7 +278,8 @@ ${marks}
 ${hist}
 
 只输出一个 JSON，不要输出别的内容（不要加说明、不要加注释）。thought 用一句话，40 个字以内，里面不要用英文双引号：
-{"action": {...}, "irreversible": false, "expect": "做完后画面应该变成什么样", "thought": "看到了什么，为什么这么做"}
+单步：{"action": {...}, "irreversible": false, "expect": "做完后画面应该变成什么样", "thought": "看到了什么，为什么这么做"}
+连续多步（最多4步，仅限确定性非不可逆动作）：{"actions": [{...}, {...}], "irreversible": false, "expect": "整组做完后画面应该变成什么样", "thought": "看到了什么，为什么这么做"}
 
 action 只能是下面其中一种（每行一个例子）：
 {"type":"click","mark":12}
@@ -295,8 +347,13 @@ export function parseDecision(text: string): Decision {
   let d: any;
   for (const c of [...fenced, ...balancedObjects(text)]) {
     const v = tryParse(c);
+    const list = Array.isArray(v?.actions) ? v.actions.filter((x: any) => x && typeof x === 'object' && x.type) : [];
+    if (list.length) {
+      d = { ...v, action: list[0], actions: list.slice(0, MAX_BATCH_ACTIONS) };
+      break;
+    }
     if (v?.action?.type) {
-      d = v;
+      d = { ...v, actions: [v.action] };
       break;
     }
   }
@@ -308,12 +365,18 @@ export function parseDecision(text: string): Decision {
       const action = obj ? tryParse(obj) : undefined;
       if (action?.type) {
         const thought = text.match(/"thought"\s*:\s*"([^\n]*?)"\s*,\s*"/)?.[1] ?? '';
-        d = { thought, action, irreversible: /"irreversible"\s*:\s*true/.test(text), expect: text.match(/"expect"\s*:\s*"([^"\n]*)"/)?.[1] };
+        d = { thought, action, actions: [action], irreversible: /"irreversible"\s*:\s*true/.test(text), expect: text.match(/"expect"\s*:\s*"([^"\n]*)"/)?.[1] };
       }
     }
   }
   if (!d) throw new Error(`看图模型没有按格式回答：${text.slice(0, 600)}`);
-  return { thought: String(d.thought ?? ''), action: d.action, irreversible: !!d.irreversible, expect: d.expect ? String(d.expect) : undefined };
+  return {
+    thought: String(d.thought ?? ''),
+    action: d.action,
+    actions: Array.isArray(d.actions) && d.actions.length ? d.actions : [d.action],
+    irreversible: !!d.irreversible,
+    expect: d.expect ? String(d.expect) : undefined,
+  };
 }
 
 // 模型有时会把"发送 / 提交"这类动作标成可撤回，按元素名称再兜一层底
@@ -330,10 +393,20 @@ export function looksIrreversible(d: Decision, obs: Observation) {
 
 // ---------- 主循环 ----------
 async function observe(op: Op, ctx: OpCtx): Promise<{ obs: Observation; image: string }> {
-  const r = await runJob(op.nodeId, 'screenshot', { marks: true, ocr: true, max_width: 1400, format: 'jpeg' }, 60_000);
+  let r: any;
+  // 已知目标窗口时优先只截目标窗口，避免把浏览器的审批日志截进去误导看图模型，同时减小图片体积省 Token
+  if (op.targetWindow) {
+    try {
+      const wr = await runJob(op.nodeId, 'screenshot', { window: op.targetWindow, marks: true, ocr: true, max_width: 1100, format: 'jpeg' }, 60_000);
+      if (wr && !wr.blank) r = wr;
+    } catch {
+      // 目标窗口暂时没找到或最小化，自动回退到当前屏幕截图
+    }
+  }
+  if (!r) r = await runJob(op.nodeId, 'screenshot', { marks: true, ocr: true, max_width: 1100, format: 'jpeg' }, 60_000);
   const obs: Observation = {
     data: r.data, left: r.left, top: r.top, width: r.width, height: r.height, blank: r.blank,
-    marks: r.marks ?? [], windows: r.windows ?? [], foreground: r.foreground,
+    marks: r.marks ?? [], windows: r.windows ?? [], foreground: r.foreground || r.window,
     texts: r.texts ?? [], sig: r.sig, idle_ms: typeof r.idle_ms === 'number' ? r.idle_ms : undefined, user_active: !!r.user_active, locked: !!r.locked,
   };
   const image = `screens/${op.id}/${String(++op.shots).padStart(3, '0')}.jpg`;
@@ -345,15 +418,16 @@ async function act(op: Op, a: Action, obs: Observation): Promise<string> {
   const steps = toUiSteps(a, obs);
   if (!steps.length) return '';
   // 打字、按键前让节点确认前台还是这个程序，防止打到别的窗口里
-  const app = appOf(obs.foreground);
+  const app = appOf(obs.foreground) || op.targetWindow;
   if ((a.type === 'type' || a.type === 'key') && app) steps[0].expect_foreground = app;
   op.lastSig = obs.sig;
   op.lastActType = a.type;
   const r = await runJob(op.nodeId, 'ui', { steps }, 60_000).finally(() => (op.lastActEnd = Date.now()));
   const res = r?.steps?.[0];
   if (res && typeof res === 'object' && 'error' in res) return `失败：${String(res.error).trim()}`;
+  if (a.type === 'focus_window' && a.title) op.targetWindow = a.title;
   // 每个动作之后稍等一下，让界面有时间反应
-  if (a.type !== 'wait') await new Promise((s) => setTimeout(s, 600));
+  if (a.type !== 'wait') await new Promise((s) => setTimeout(s, 500));
   return typeof res === 'string' ? res : '已完成';
 }
 
@@ -372,8 +446,19 @@ async function loop(op: Op, ctx: OpCtx, note?: string): Promise<string> {
 
 async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
   let blankCount = 0;
+  const maxVision = config.run.maxVisionSteps > 0 ? config.run.maxVisionSteps : 20;
   for (let i = 0; i < MAX_STEPS_PER_CALL; i++) {
     if (ctx.signal?.aborted) throw new Error('任务已停止');
+    // 跨调用总视觉步数上限：防止主 Agent 反复重开新 op_id 造成乘法放大
+    if (ctx.runId) {
+      const usedVision = runVisionSteps.get(ctx.runId) ?? 0;
+      if (usedVision >= maxVision) {
+        return finish(op, `没能完成：本次任务视觉操作已达到总上限（${maxVision} 步），为避免死循环和浪费费用已停止。请告知用户卡在哪里，不要再自动重开新的操作流程。`);
+      }
+      if (config.run.maxTokensPerRun > 0 && repo.getRunTokens(ctx.runId) >= config.run.maxTokensPerRun) {
+        return finish(op, `没能完成：本次任务已达到 Token 预算上限（${config.run.maxTokensPerRun.toLocaleString('zh-CN')}），已停止操作。`);
+      }
+    }
     op.updated = Date.now();
     const { obs, image } = await observe(op, ctx);
     if (obs.blank) {
@@ -385,10 +470,14 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
     }
     blankCount = 0;
     // 电脑锁屏了：没法操作，等用户解锁
-    if (obs.locked) return `暂停（操作编号 ${op.id}）：电脑锁屏了，锁屏时没法操作。请用户解锁后告诉我继续（调用 computer_task 带上 op_id）。`;
+    if (obs.locked) {
+      persistOp(op);
+      return `暂停（操作编号 ${op.id}）：电脑锁屏了，锁屏时没法操作。请用户解锁后告诉我继续（调用 computer_task 带上 op_id）。`;
+    }
     // 有人在用电脑（节点按自己的时钟判断：最近的鼠标键盘动作发生在我们上一个动作之后）→ 立刻暂停，不和人抢
     // 这次运行里还没动过手时不算（用户刚在网页上点过同意或继续）
     if (op.lastActEnd && obs.user_active) {
+      persistOp(op);
       ctx.progress?.('发现你在用电脑，已暂停', image);
       return `暂停（操作编号 ${op.id}）：发现用户正在用这台电脑（动了鼠标或键盘），为了不抢电脑已经暂停。请告诉用户：空下来后说一声"继续"，再调用 computer_task 带上 op_id 继续。`;
     }
@@ -403,9 +492,14 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
     }
     op.lastSig = undefined;
     op.lastActType = undefined;
+    if (ctx.runId) runVisionSteps.set(ctx.runId, (runVisionSteps.get(ctx.runId) ?? 0) + 1);
     let d: Decision;
     try {
-      d = parseDecision(await lookAtImage(repo.getSettings(), { data: obs.data, mime: 'image/jpeg' }, buildPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal));
+      d = parseDecision(
+        await lookAtImage(repo.getSettings(), { data: obs.data, mime: 'image/jpeg' }, buildPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
+          if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
+        }),
+      );
     } catch (e) {
       // 模型偶尔不按格式回答，记一笔再试一次
       op.history.push({ n: op.history.length + 1, thought: '', action: '（没能决定下一步）', result: (e as Error).message.slice(0, 160) });
@@ -413,55 +507,93 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
       continue;
     }
     note = undefined;
-    const desc = describe(d.action, obs);
-    ctx.progress?.(`${d.thought ? `${plain(d.thought)} → ` : ''}${desc}`, image);
-    const a = d.action;
-    if (a.type === 'done') {
-      // 做完由系统判定：有"做完的标志"就在屏幕上认字核对
-      if (op.doneWhen && (obs.texts?.length ?? 0) > 0 && !screenHasText(obs, op.doneWhen)) {
-        op.doneRejected++;
-        if (op.doneRejected >= 2) return finish(op, `已经做了，但没能确认：系统在屏幕上没有看到「${op.doneWhen}」。操作员认为：${a.summary}。请让用户看一眼。`, image);
-        op.history.push({ n: op.history.length + 1, thought: d.thought, action: '（认为已完成）', result: `系统核对：屏幕上没有看到「${op.doneWhen}」，还不能算完成。请继续，或者让它显示出来` });
-        continue;
+    const batch = (d.actions && d.actions.length ? d.actions : [d.action]).slice(0, MAX_BATCH_ACTIONS);
+    for (let bi = 0; bi < batch.length; bi++) {
+      const a = batch[bi];
+      const subDecision: Decision = { ...d, action: a, actions: [a], irreversible: d.irreversible && bi === batch.length - 1 };
+      const desc = describe(a, obs);
+      ctx.progress?.(`${bi === 0 && d.thought ? `${plain(d.thought)} → ` : ''}${desc}`, bi === 0 ? image : undefined);
+      if (a.type === 'done') {
+        // 做完由系统判定：有"做完的标志"就在屏幕上认字核对
+        if (op.doneWhen && (obs.texts?.length ?? 0) > 0 && !screenHasText(obs, op.doneWhen)) {
+          op.doneRejected++;
+          if (op.doneRejected >= 2) return finish(op, `已经做了，但没能确认：系统在屏幕上没有看到「${op.doneWhen}」。操作员认为：${a.summary}。请让用户看一眼。`, image);
+          op.history.push({ n: op.history.length + 1, thought: d.thought, action: '（认为已完成）', result: `系统核对：屏幕上没有看到「${op.doneWhen}」，还不能算完成。请继续，或者让它显示出来` });
+          break;
+        }
+        const checked = op.doneWhen ? ((obs.texts?.length ?? 0) > 0 ? `，系统已在屏幕上看到「${op.doneWhen}」` : '（这台电脑认不了字，没能由系统核对）') : '';
+        return finish(op, `完成：${a.summary}${checked}`, image);
       }
-      const checked = op.doneWhen ? ((obs.texts?.length ?? 0) > 0 ? `，系统已在屏幕上看到「${op.doneWhen}」` : '（这台电脑认不了字，没能由系统核对）') : '';
-      return finish(op, `完成：${a.summary}${checked}`, image);
-    }
-    if (a.type === 'fail') return finish(op, `没能完成：${a.reason}`, image);
-    if (a.type === 'ask_user') return `需要用户回答（操作编号 ${op.id}）：${a.question}\n用户回答后，调用 computer_task 并带上 op_id 和用户的回答（note）继续。最新截图：${image}`;
-    if (looksIrreversible(d, obs)) {
-      op.pending = { decision: d, obs, image, desc, app: appOf(obs.foreground) || undefined };
-      return `需要用户确认（操作编号 ${op.id}）：下一步要「${desc}」，这一步做了就收不回。
+      if (a.type === 'fail') return finish(op, `没能完成：${a.reason}`, image);
+      if (a.type === 'ask_user') {
+        persistOp(op);
+        return `需要用户回答（操作编号 ${op.id}）：${a.question}\n用户回答后，调用 computer_task 并带上 op_id 和用户的回答（note）继续。最新截图：${image}`;
+      }
+      // 重复动作熔断：连续 3 次做完全相同的动作（如反复 focus_window 失败或反复点同一框），直接停止
+      const key = actionKey(a);
+      if (a.type !== 'wait') {
+        op.recentKeys.push(key);
+        if (op.recentKeys.length > 6) op.recentKeys.shift();
+        if (op.recentKeys.length >= 3 && op.recentKeys.slice(-3).every((k) => k === key)) {
+          return finish(op, `没能完成：连续 3 次重复执行相同动作「${desc}」仍未推进，已自动停止以防死循环。最后的截图：${image}`, image);
+        }
+      }
+      if (looksIrreversible(subDecision, obs)) {
+        op.pending = { decision: subDecision, obs, image, desc, app: appOf(obs.foreground) || op.targetWindow || undefined };
+        persistOp(op);
+        return `需要用户确认（操作编号 ${op.id}）：下一步要「${desc}」，这一步做了就收不回。
 目前为止：${op.history.map((h) => h.action).join(' → ') || '（刚开始）'}
 请直接调用 computer_confirm（op_id: ${op.id}），系统会把截图拿给用户确认；用户同意后才会执行并继续。`;
+      }
+      let result: string;
+      try {
+        result = await act(op, a, obs);
+      } catch (e) {
+        result = `失败：${(e as Error).message}`;
+      }
+      op.history.push({ n: op.history.length + 1, thought: bi === 0 ? d.thought : '', action: desc, result: `${result}${bi === batch.length - 1 && d.expect ? `（预期：${d.expect}）` : ''}` });
+      if (result.startsWith('失败：')) break;
     }
-    let result: string;
-    try {
-      result = await act(op, a, obs);
-    } catch (e) {
-      result = `失败：${(e as Error).message}`;
-    }
-    op.history.push({ n: op.history.length + 1, thought: d.thought, action: desc, result: `${result}${d.expect ? `（预期：${d.expect}）` : ''}` });
+    persistOp(op);
   }
+  persistOp(op);
   return `已经做了 ${MAX_STEPS_PER_CALL} 步还没完成（操作编号 ${op.id}）。目前为止：${op.history.slice(-8).map((h) => h.action).join(' → ')}。
-可以调用 computer_task 带上 op_id 继续，或者告诉用户卡在哪里。`;
+请如实告诉用户目前卡在哪里，不要盲目重开新的操作流程。`;
 }
 
 function finish(op: Op, text: string, image?: string) {
   const steps = op.history.length;
   ops.delete(op.id);
+  repo.deleteOperatorOp(op.id);
   return `${text}\n（共操作 ${steps} 步${image ? `，最后的截图：${image}` : ''}）`;
 }
 
-export async function startTask(ctx: OpCtx, nodeId: string, goal: string, opId?: string, note?: string, doneWhen?: string): Promise<string> {
+export async function startTask(ctx: OpCtx, nodeId: string, goal: string, opId?: string, note?: string, doneWhen?: string, targetWindow?: string): Promise<string> {
   gc();
-  let op = opId ? ops.get(opId) : undefined;
+  let op = opId ? getOp(opId) : undefined;
   if (opId && !op) throw new Error(`操作 ${opId} 已经结束或过期，请重新开始（不带 op_id）`);
   // 用户没同意上一步（或者想改主意），记下来再接着看屏幕
   if (op?.pending) cancelPending(op.id);
   if (!op) {
-    op = { id: `op${crypto.randomBytes(3).toString('hex')}`, sessionId: ctx.sessionId, nodeId, goal, doneWhen: doneWhen?.trim() || undefined, history: [], shots: 0, updated: Date.now(), lastActEnd: 0, noChange: 0, doneRejected: 0 };
+    op = {
+      id: `op${crypto.randomBytes(3).toString('hex')}`,
+      sessionId: ctx.sessionId,
+      nodeId,
+      goal,
+      targetWindow: targetWindow?.trim() || undefined,
+      doneWhen: doneWhen?.trim() || undefined,
+      history: [],
+      recentKeys: [],
+      shots: 0,
+      updated: Date.now(),
+      lastActEnd: 0,
+      noChange: 0,
+      doneRejected: 0,
+    };
     ops.set(op.id, op);
+    persistOp(op);
+  } else if (targetWindow?.trim()) {
+    op.targetWindow = targetWindow.trim();
   }
   // 用户刚在网页上点过（继续、回答），这次的第一眼不算"有人在用电脑"
   op.lastActEnd = 0;
@@ -470,11 +602,16 @@ export async function startTask(ctx: OpCtx, nodeId: string, goal: string, opId?:
 }
 
 export async function confirmStep(ctx: OpCtx, opId: string): Promise<string> {
-  const op = ops.get(opId);
+  const op = getOp(opId);
   if (!op) throw new Error(`操作 ${opId} 已经结束或过期，请重新开始`);
   const p = op.pending;
   if (!p) throw new Error(`操作 ${opId} 没有等待确认的步骤，请调用 computer_task 继续`);
   op.pending = undefined;
+  // 关键修复：用户在浏览器点完"同意"后前台窗口往往变成了浏览器，执行确认动作前必须先切回目标软件窗口！
+  const focusTarget = p.app || op.targetWindow;
+  if (focusTarget && ['click', 'type', 'key', 'scroll'].includes(p.decision.action.type)) {
+    await runJob(op.nodeId, 'ui', { steps: [{ do: 'focus', window: focusTarget }, { do: 'sleep', ms: 300 }] }, 30_000).catch(() => {});
+  }
   let result: string;
   try {
     result = await act(op, p.decision.action, p.obs);
@@ -483,13 +620,15 @@ export async function confirmStep(ctx: OpCtx, opId: string): Promise<string> {
   }
   ctx.progress?.(`用户已确认，${p.desc}：${result}`);
   op.history.push({ n: op.history.length + 1, thought: p.decision.thought, action: `${p.desc}（用户已确认）`, result: `${result}${p.decision.expect ? `（预期：${p.decision.expect}）` : ''}` });
+  persistOp(op);
   return loop(op, ctx);
 }
 
 export function cancelPending(opId: string) {
-  const op = ops.get(opId);
+  const op = getOp(opId);
   if (op?.pending) {
     op.history.push({ n: op.history.length + 1, thought: '', action: `${op.pending.desc}（用户不同意，没有执行）`, result: '没有执行' });
     op.pending = undefined;
+    persistOp(op);
   }
 }

@@ -85,6 +85,14 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS operator_ops (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  data_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS operator_ops_updated ON operator_ops(updated_at);
 `);
 
 // 老数据库补列（新建的库已经有）
@@ -93,6 +101,7 @@ function addColumn(table: string, column: string, type: string) {
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 addColumn('approvals', 'answer', 'TEXT'); // 让用户挑选数据时，存用户的选择
+addColumn('runs', 'tokens_used', 'INTEGER NOT NULL DEFAULT 0'); // 单个 Run 累计消耗的 Token 数
 
 export const now = () => new Date().toISOString();
 export const newId = (prefix: string) => `${prefix}_${crypto.randomBytes(8).toString('hex')}`;

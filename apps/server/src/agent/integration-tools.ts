@@ -11,6 +11,7 @@ import { findNode, JOB_LABEL, listNodes, nodeOnline, runJob } from '../nodes/hub
 import { deleteSchedule, describeSchedule, getSchedule, listSchedules, saveSchedule } from '../scheduler/scheduler.ts';
 import { sandbox, touch } from '../sandbox/index.ts';
 import { confirmStep, getOp, startTask } from './operator.ts';
+import { confirmWechatSend, getWechatDraft, prepareWechatMessage } from './wechat.ts';
 import * as repo from '../store/repo.ts';
 import { SYSTEM_DANGER, type Tool, type ToolCtx } from './tools.ts';
 
@@ -363,21 +364,63 @@ function nodeTools(): Tool[] {
       },
     },
     {
+      name: 'wechat_prepare',
+      description: `在 Windows 电脑已登录的个人微信里快速搜索联系人并填好消息（不发送）。全程用快捷键和本地文字识别，不消耗看图模型，3~5 秒即可完成。
+完成后必须接着调用 wechat_send 请用户看截图确认并发送。如果用户要在个人微信里发消息，优先用这个工具，不要用 computer_task 瞎摸索。`,
+      input_schema: obj(
+        {
+          node: nodeParam,
+          contact: str('微信联系人或群聊名称（精确匹配最好，例如"文件传输助手"、"张磊"）'),
+          message: str('要发送的完整消息内容'),
+        },
+        ['node', 'contact', 'message'],
+      ),
+      risk: () => 'L1',
+      idempotent: false,
+      title: (i) => `在微信准备给「${i.contact}」发消息`,
+      async run(ctx, i) {
+        const n = pick(i.node);
+        if (!n.config.allow?.includes('ui') || !n.config.allow?.includes('screenshot')) throw new Error(`节点「${n.name}」需要同时开启「操作桌面软件」和「截屏」权限`);
+        return prepareWechatMessage(ctx, n.id, String(i.contact ?? ''), String(i.message ?? ''));
+      },
+    },
+    {
+      name: 'wechat_send',
+      description: '把 wechat_prepare 准备好的微信消息真正按回车发出去。属于不可逆操作，系统会把微信窗口截图展示给用户确认，同意后自动切回微信并发送。',
+      input_schema: obj({ draft_id: str('wechat_prepare 返回的准备编号') }, ['draft_id']),
+      risk: () => 'L3',
+      idempotent: false,
+      title: (i) => {
+        const d = getWechatDraft(String(i.draft_id));
+        return d ? `发送微信消息给「${d.contact}」` : '发送微信消息';
+      },
+      summary: (i) => {
+        const d = getWechatDraft(String(i.draft_id));
+        if (!d) return '发送草稿已过期，请重新准备。';
+        return `收件人：${d.contact}\n消息内容：\n${d.message}\n\n请核对下方微信窗口截图里的聊天对象和输入框文字，确认无误再点同意。`;
+      },
+      preview: (i) => getWechatDraft(String(i.draft_id))?.image,
+      async run(ctx, i) {
+        return confirmWechatSend(ctx, String(i.draft_id));
+      },
+    },
+    {
       name: 'computer_task',
-      description: `让操作员在电脑上完成一件事，什么软件都可以（微信、钉钉、用友、Excel、浏览器……）。操作员会像人一样看屏幕、点鼠标、打字，一步步做，每步都看结果，直到完成。
-goal 要写清楚做到什么程度，例如"在微信里给 K&K小能手 发消息：宝，下班了么？"、"在用友里把这 3 张单据录进去：……"。
-操作员会接着电脑上已经打开、已经登录的软件做，不会重新启动或重新登录。
-done_when 填做完后屏幕上一定会出现的字（例如发消息就填消息内容），系统会认字核对，没看到就不算完成。
+      description: `让操作员在电脑上完成一件事，什么软件都可以（钉钉、用友、Excel、记事本、浏览器……；个人微信发消息优先用 wechat_prepare + wechat_send）。操作员会像人一样看屏幕、点鼠标、打字，一步步做，每步都看结果，直到完成。
+goal 要写清楚做到什么程度，例如"在用友里把这 3 张单据录进去：……"。
+window 尽量填目标软件的窗口标题关键字（如"记事本"、"用友"），系统会只截该窗口避免被浏览器遮挡误导。
+done_when 填做完后屏幕上一定会出现的字（例如保存文件就填文件名），系统会认字核对，没看到就不算完成。
 返回有五种情况：
 - 完成：告诉用户结果。
 - 需要用户确认：下一步要发送 / 提交 / 删除这类收不回的操作，直接调用 computer_confirm，系统会把截图拿给用户确认。
 - 需要用户回答：把问题转告用户，用户回答后再调用 computer_task，带上 op_id 和用户的回答（note）。
 - 暂停（用户在用电脑、电脑锁屏）：转告用户原因，等用户说继续后带上 op_id 再调用。
-- 没能完成：如实告诉用户卡在哪里，不要假装完成。`,
+- 没能完成：如实告诉用户卡在哪里，不要假装完成，也不要反复重开新的操作流程。`,
       input_schema: obj(
         {
           node: nodeParam,
           goal: str('要完成的事，写清楚具体内容和做到什么程度'),
+          window: str('目标软件窗口标题关键字（强烈建议填，例如"记事本"、"微信"、"用友"，只截该窗口更准更省费用）'),
           done_when: str('做完之后屏幕上一定能看到的一段字，系统会自己认字核对。例如发消息就填消息内容，保存文件就填文件名。尽量填'),
           op_id: str('继续之前的操作时填（来自上一次的返回）'),
           note: str('继续时补充给操作员的话，例如用户的回答'),
@@ -391,7 +434,15 @@ done_when 填做完后屏幕上一定会出现的字（例如发消息就填消�
       async run(ctx, i) {
         const n = pick(i.node);
         if (!n.config.allow?.includes('ui') || !n.config.allow?.includes('screenshot')) throw new Error(`节点「${n.name}」需要同时开启「操作桌面软件」和「截屏」权限`);
-        return startTask(ctx, n.id, String(i.goal ?? ''), i.op_id ? String(i.op_id) : undefined, i.note ? String(i.note) : undefined, i.done_when ? String(i.done_when) : undefined);
+        return startTask(
+          ctx,
+          n.id,
+          String(i.goal ?? ''),
+          i.op_id ? String(i.op_id) : undefined,
+          i.note ? String(i.note) : undefined,
+          i.done_when ? String(i.done_when) : undefined,
+          i.window ? String(i.window) : undefined,
+        );
       },
     },
     {

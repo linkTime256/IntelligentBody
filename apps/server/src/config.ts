@@ -63,6 +63,8 @@ export const config = {
   },
   run: {
     maxSteps: 40, // 单个 Run 最多调用模型的轮数
+    maxVisionSteps: Number(env('OPERATOR_MAX_STEPS', '20')), // 单个 Run 跨调用总视觉操作步数上限
+    maxTokensPerRun: Number(env('RUN_MAX_TOKENS', '150000')), // 单个 Run 的 Token 预算上限（0 为不限制）
     maxToolOutputForModel: 8_000, // 工具结果给模型看的最大字符数，超出部分只保留头尾
     leaseMs: 60_000, // worker 租约，超时未续约的 Run 会被其他 worker 接管
   },

@@ -3,6 +3,7 @@ import type { DeliveredFile, MemoryFile, RunStatus, SessionSummary, Settings } f
 import { config } from '../config.ts';
 import { db, newId, now, tx } from './db.ts';
 import { appendEvent } from './events.ts';
+import { open as openSecret, seal as sealSecret } from './vault.ts';
 import './users.ts'; // 先完成用户表与记忆表的结构迁移
 
 // ---------- 会话 ----------
@@ -85,6 +86,16 @@ export function getRun(runId: string): RunRow | undefined {
 export function bumpSteps(runId: string): number {
   db.prepare('UPDATE runs SET steps = steps + 1, updated_at = ? WHERE id = ?').run(now(), runId);
   return (db.prepare('SELECT steps FROM runs WHERE id = ?').get(runId) as { steps: number }).steps;
+}
+
+export function addRunTokens(runId: string, tokens: number): number {
+  const n = Math.max(0, Math.round(tokens));
+  if (n > 0) db.prepare('UPDATE runs SET tokens_used = COALESCE(tokens_used, 0) + ?, updated_at = ? WHERE id = ?').run(n, now(), runId);
+  return (db.prepare('SELECT COALESCE(tokens_used, 0) AS t FROM runs WHERE id = ?').get(runId) as { t: number } | undefined)?.t ?? 0;
+}
+
+export function getRunTokens(runId: string): number {
+  return (db.prepare('SELECT COALESCE(tokens_used, 0) AS t FROM runs WHERE id = ?').get(runId) as { t: number } | undefined)?.t ?? 0;
 }
 
 // 领取一个可执行的 Run：排队中的，或租约已过期的（原 worker 崩溃）
@@ -182,15 +193,61 @@ export function deleteMemory(userId: string, p: string) {
 }
 
 // ---------- 设置 ----------
+const SECRET_SETTING_KEYS = new Set(['anthropic_api_key', 'openai_api_key']);
+
+function decodeSetting(key: string, raw: string): unknown {
+  const parsed = JSON.parse(raw);
+  if (SECRET_SETTING_KEYS.has(key) && typeof parsed === 'string' && parsed.startsWith('v1:')) {
+    try {
+      const unwrapped = openSecret<{ v?: string }>(parsed);
+      return typeof unwrapped?.v === 'string' ? unwrapped.v : '';
+    } catch {
+      return '';
+    }
+  }
+  return parsed;
+}
+
 export function getSettings(): Settings {
   const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
-  const saved = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
+  const saved = Object.fromEntries(rows.map((r) => [r.key, decodeSetting(r.key, r.value)]));
   return { ...config.modelDefaults, memory_enabled: true, ...saved } as Settings;
 }
 
 export function saveSettings(patch: Partial<Settings>) {
   const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-  for (const [k, v] of Object.entries(patch)) if (v !== undefined) stmt.run(k, JSON.stringify(v));
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    const stored = SECRET_SETTING_KEYS.has(k) && typeof v === 'string' && v ? sealSecret({ v }) : v;
+    stmt.run(k, JSON.stringify(stored));
+  }
+}
+
+// ---------- 桌面操作员 / 微信准备态持久化 ----------
+export function saveOperatorOp(id: string, kind: string, sessionId: string, data: unknown, updatedAt = Date.now()) {
+  db.prepare(
+    'INSERT INTO operator_ops (id, kind, session_id, data_json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at',
+  ).run(id, kind, sessionId, JSON.stringify(data), updatedAt);
+}
+
+export function loadOperatorOp<T>(id: string, kind?: string): T | undefined {
+  const r = (kind
+    ? db.prepare('SELECT data_json FROM operator_ops WHERE id = ? AND kind = ?').get(id, kind)
+    : db.prepare('SELECT data_json FROM operator_ops WHERE id = ?').get(id)) as { data_json: string } | undefined;
+  if (!r) return undefined;
+  try {
+    return JSON.parse(r.data_json) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+export function deleteOperatorOp(id: string) {
+  db.prepare('DELETE FROM operator_ops WHERE id = ?').run(id);
+}
+
+export function pruneOperatorOps(cutoffMs: number) {
+  db.prepare('DELETE FROM operator_ops WHERE updated_at < ?').run(cutoffMs);
 }
 
 // ---------- 审计（只追加） ----------

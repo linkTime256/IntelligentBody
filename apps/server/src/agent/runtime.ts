@@ -6,6 +6,7 @@ import { appendEvent, emitLive, listEvents } from '../store/events.ts';
 import * as repo from '../store/repo.ts';
 import { createModel, ModelError } from './models.ts';
 import { buildSystemPrompt } from './prompt.ts';
+import { resetRunVisionSteps } from './operator.ts';
 import { allTools, findTool, needsApproval, grantKey } from './tools.ts';
 
 const controllers = new Map<string, AbortController>();
@@ -203,6 +204,16 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
         repo.setRunStatus(run.id, 'completed', '达到步数上限');
         return;
       }
+      if (config.run.maxTokensPerRun > 0) {
+        const used = repo.getRunTokens(run.id);
+        if (used >= config.run.maxTokensPerRun) {
+          appendEvent(sid, run.id, 'message.assistant', {
+            content: [{ type: 'text', text: `本次任务已消耗约 ${used.toLocaleString('zh-CN')} Token，达到单任务预算上限（${config.run.maxTokensPerRun.toLocaleString('zh-CN')}），已自动暂停以防继续消耗费用。需要继续的话，回复"继续"开启新一轮。` }],
+          });
+          repo.setRunStatus(run.id, 'completed', '达到 Token 预算上限');
+          return;
+        }
+      }
 
       emitLive(sid, { type: 'message.delta.reset', run_id: run.id });
       const result = await model.complete({
@@ -212,6 +223,7 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
         signal: ac.signal,
         onDelta: (text) => emitLive(sid, { type: 'message.delta', run_id: run.id, text }),
       });
+      if (result.usage) repo.addRunTokens(run.id, result.usage.input + result.usage.output);
       if (ac.signal.aborted) return;
       appendEvent(sid, run.id, 'message.assistant', { content: result.content });
       if (!result.content.some((b) => b.type === 'tool_use')) {
@@ -228,5 +240,6 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
   } finally {
     clearInterval(lease);
     controllers.delete(run.id);
+    resetRunVisionSteps(run.id);
   }
 }

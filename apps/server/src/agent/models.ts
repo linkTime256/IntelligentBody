@@ -10,7 +10,8 @@ export type CompleteArgs = {
   signal: AbortSignal;
   onDelta: (text: string) => void;
 };
-export type CompleteResult = { content: ContentBlock[] };
+export type TokenUsage = { input: number; output: number };
+export type CompleteResult = { content: ContentBlock[]; usage?: TokenUsage };
 
 export interface ModelClient {
   readonly label: string;
@@ -122,6 +123,8 @@ class AnthropicClient implements ModelClient {
     await ensureOk(res, 'Claude');
     const blocks: any[] = [];
     let stop = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
     for await (const data of sseLines(res)) {
       if (!data) continue;
       let ev: any;
@@ -130,7 +133,9 @@ class AnthropicClient implements ModelClient {
       } catch {
         continue;
       }
-      if (ev.type === 'content_block_start') {
+      if (ev.type === 'message_start' && ev.message?.usage) {
+        inputTokens = Number(ev.message.usage.input_tokens ?? 0) + Number(ev.message.usage.cache_read_input_tokens ?? 0) + Number(ev.message.usage.cache_creation_input_tokens ?? 0);
+      } else if (ev.type === 'content_block_start') {
         const b = ev.content_block;
         blocks[ev.index] =
           b.type === 'tool_use' ? { type: 'tool_use', id: b.id, name: b.name, input: {}, _json: '' } : b.type === 'text' ? { type: 'text', text: b.text ?? '' } : { type: '_skip' };
@@ -141,8 +146,10 @@ class AnthropicClient implements ModelClient {
           b.text += ev.delta.text;
           onDelta(ev.delta.text);
         } else if (ev.delta.type === 'input_json_delta' && b.type === 'tool_use') b._json += ev.delta.partial_json;
-      } else if (ev.type === 'message_delta') stop = ev.delta?.stop_reason ?? stop;
-      else if (ev.type === 'error') throw new ModelError(`Claude 返回错误：${ev.error?.message ?? JSON.stringify(ev.error)}`);
+      } else if (ev.type === 'message_delta') {
+        stop = ev.delta?.stop_reason ?? stop;
+        if (ev.usage?.output_tokens) outputTokens = Number(ev.usage.output_tokens);
+      } else if (ev.type === 'error') throw new ModelError(`Claude 返回错误：${ev.error?.message ?? JSON.stringify(ev.error)}`);
     }
     const content = blocks
       .filter((b) => b && b.type !== '_skip')
@@ -153,7 +160,11 @@ class AnthropicClient implements ModelClient {
       })
       .filter((b) => b.type !== 'text' || b.text.trim());
     if (!content.length && stop === 'max_tokens') throw new ModelError('模型输出超过长度上限，没有得到完整结果');
-    return { content };
+    const usage: TokenUsage =
+      inputTokens || outputTokens
+        ? { input: inputTokens, output: outputTokens }
+        : { input: Math.ceil((system.length + JSON.stringify(messages).length) / 3), output: Math.ceil(JSON.stringify(content).length / 3) };
+    return { content, usage };
   }
 }
 
@@ -205,6 +216,8 @@ class OpenAICompatClient implements ModelClient {
     await ensureOk(res, '模型接口');
     let text = '';
     let stop = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
     const calls: { id: string; name: string; args: string }[] = [];
     for await (const data of sseLines(res)) {
       if (!data || data === '[DONE]') continue;
@@ -215,6 +228,10 @@ class OpenAICompatClient implements ModelClient {
         continue;
       }
       if (chunk.error) throw new ModelError(`模型接口返回错误：${chunk.error.message ?? JSON.stringify(chunk.error)}`);
+      if (chunk.usage) {
+        inputTokens = Number(chunk.usage.prompt_tokens ?? chunk.usage.input_tokens ?? inputTokens);
+        outputTokens = Number(chunk.usage.completion_tokens ?? chunk.usage.output_tokens ?? outputTokens);
+      }
       const choice = chunk.choices?.[0];
       if (choice?.finish_reason) stop = choice.finish_reason;
       const delta = choice?.delta;
@@ -235,7 +252,11 @@ class OpenAICompatClient implements ModelClient {
     for (const c of calls.filter(Boolean)) {
       content.push({ type: 'tool_use', id: c.id || newId('call'), name: c.name, input: parseArgs(c.args, stop) });
     }
-    return { content };
+    const usage: TokenUsage =
+      inputTokens || outputTokens
+        ? { input: inputTokens, output: outputTokens }
+        : { input: Math.ceil((system.length + JSON.stringify(messages).length) / 3), output: Math.ceil(JSON.stringify(content).length / 3) };
+    return { content, usage };
   }
 }
 
@@ -363,7 +384,7 @@ export function visionModelName(s: Settings) {
   return s.openai_model;
 }
 
-export async function lookAtImage(s: Settings, image: { data: string; mime: string }, prompt: string, signal?: AbortSignal): Promise<string> {
+export async function lookAtImage(s: Settings, image: { data: string; mime: string }, prompt: string, signal?: AbortSignal, onUsage?: (u: TokenUsage) => void): Promise<string> {
   const model = visionModelName(s);
   if (s.model_provider === 'anthropic') {
     if (!s.anthropic_api_key) throw new ModelError('还没有配置模型，没法看截图');
@@ -379,7 +400,13 @@ export async function lookAtImage(s: Settings, image: { data: string; mime: stri
     );
     await ensureOk(res, '看图模型');
     const j: any = await res.json();
-    return (j.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+    const reply = (j.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+    onUsage?.(
+      j.usage
+        ? { input: Number(j.usage.input_tokens ?? 0), output: Number(j.usage.output_tokens ?? 0) }
+        : { input: 1200 + Math.ceil(prompt.length / 3), output: Math.ceil(reply.length / 3) },
+    );
+    return reply;
   }
   if (s.model_provider === 'openai') {
     if (!s.openai_api_key) throw new ModelError('还没有配置模型，没法看截图');
@@ -396,7 +423,13 @@ export async function lookAtImage(s: Settings, image: { data: string; mime: stri
     await ensureOk(res, `看图模型 ${model}`);
     const j: any = await res.json();
     const c = j.choices?.[0]?.message?.content;
-    return Array.isArray(c) ? c.map((x: any) => x.text ?? '').join('') : String(c ?? '');
+    const reply = Array.isArray(c) ? c.map((x: any) => x.text ?? '').join('') : String(c ?? '');
+    onUsage?.(
+      j.usage
+        ? { input: Number(j.usage.prompt_tokens ?? j.usage.input_tokens ?? 0), output: Number(j.usage.completion_tokens ?? j.usage.output_tokens ?? 0) }
+        : { input: 1200 + Math.ceil(prompt.length / 3), output: Math.ceil(reply.length / 3) },
+    );
+    return reply;
   }
   throw new ModelError('演示模式下不能看截图，请先在「设置」里配置真实模型');
 }
