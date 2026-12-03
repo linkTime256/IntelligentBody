@@ -154,6 +154,14 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
   terms TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS knowledge_chunks_doc ON knowledge_chunks(doc_id);
+CREATE TABLE IF NOT EXISTS submission_ledger (
+  dedup_key TEXT PRIMARY KEY,
+  system TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  ref_no TEXT,
+  session_id TEXT,
+  created_at TEXT NOT NULL
+);
 `);
 
 // 老数据库补列（新建的库已经有）

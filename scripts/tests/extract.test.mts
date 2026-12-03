@@ -8,7 +8,8 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zq-ext-test-'));
 process.env.DATA_DIR = tmpDir;
 
 const { db } = await import('../../apps/server/src/store/db.ts');
-const { appKeyOf, forgetTemplates, listTemplates, matchTemplate, saveTemplate } = await import('../../apps/server/src/agent/extract.ts');
+const { appKeyOf, extractTableFromOcr, forgetTemplates, listTemplates, matchTemplate, saveTemplate } = await import('../../apps/server/src/agent/extract.ts');
+const { checkSubmission, recordSubmission } = await import('../../apps/server/src/store/dedup.ts');
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -63,6 +64,31 @@ test('screen_templates 持久化、版本递增与清除', () => {
   assert.equal(listTemplates('XX工单系统').length, 1);
   assert.equal(forgetTemplates('工单 #99 - XX工单系统'), 1);
   assert.equal(listTemplates('XX工单系统').length, 0);
+});
+
+test('extractTableFromOcr 按表头聚类抽取多行表格', () => {
+  const ocr = [
+    { text: '工单号', left: 20, top: 10, width: 60, height: 20 },
+    { text: '客户名称', left: 160, top: 10, width: 70, height: 20 },
+    { text: '数量', left: 320, top: 10, width: 40, height: 20 },
+    { text: 'WO-001', left: 20, top: 45, width: 65, height: 20 },
+    { text: '华东一中', left: 160, top: 46, width: 75, height: 20 },
+    { text: '100', left: 325, top: 45, width: 35, height: 20 },
+    { text: 'WO-002', left: 20, top: 80, width: 65, height: 20 },
+    { text: '实验小学', left: 160, top: 82, width: 75, height: 20 },
+    { text: '250', left: 325, top: 81, width: 35, height: 20 },
+  ];
+  const rows = extractTableFromOcr(ocr, ['工单号', '客户名称', '数量']);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], { 工单号: 'WO-001', 客户名称: '华东一中', 数量: '100' });
+  assert.deepEqual(rows[1], { 工单号: 'WO-002', 客户名称: '实验小学', 数量: '250' });
+});
+
+test('submission_ledger 录入前查重与登记', () => {
+  assert.equal(checkSubmission('采购ERP', 'WO-001'), undefined);
+  recordSubmission({ system: '采购ERP', bizId: 'WO-001', summary: '华东一中 100件', refNo: 'ERP-888' });
+  const hit = checkSubmission('采购ERP', 'wo-001');
+  assert.equal(hit?.ref_no, 'ERP-888');
 });
 
 db.close();

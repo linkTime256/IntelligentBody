@@ -10,6 +10,7 @@ import { BlockedError, safeFetch } from '../net/safe-fetch.ts';
 import { quotaBytes, quotaCheck, sandbox, touch, usage } from '../sandbox/index.ts';
 import { integrationTools } from './integration-tools.ts';
 import { searchKnowledge } from '../store/knowledge.ts';
+import { checkSubmission, recordSubmission } from '../store/dedup.ts';
 import { preview, readTable, TableError, toCsv, toRecords, type Table } from '../services/table.ts';
 
 // 交付的文件复制到沙箱之外单独保存，沙箱销毁后依然可以下载
@@ -357,6 +358,34 @@ ${JSON.stringify(show, null, 1)}${recs.length > 50 ? `\n…（还有 ${recs.leng
       const hits = searchKnowledge(repo.sessionOwner(ctx.sessionId), String(i.query ?? ''), Number(i.top_k ?? 5));
       if (!hits.length) return '知识库里没有找到相关内容。';
       return hits.map((h, idx) => `【${idx + 1}. ${h.title}（${h.category}）】\n${h.content}`).join('\n\n');
+    },
+  },
+  {
+    name: 'submission_check',
+    description: '往 ERP / 业务系统录入工单、订单、发票前先查重，检查同一单号是否已经被录入过，防止重复提交。',
+    input_schema: obj({ system: str('目标系统名称，如"采购ERP"'), biz_id: str('唯一业务编号，如工单号、发票号') }, ['system', 'biz_id']),
+    risk: () => 'L0',
+    idempotent: true,
+    title: (i) => `查重：${i.system} · ${i.biz_id}`,
+    async run(_ctx, i) {
+      const hit = checkSubmission(String(i.system ?? ''), String(i.biz_id ?? ''));
+      if (!hit) return `未发现重复记录：${i.system} 中尚未登记「${i.biz_id}」，可以继续录入。`;
+      return `⚠️ 发现重复记录：「${i.biz_id}」已于 ${hit.created_at} 录入过「${hit.system}」（${hit.summary}${hit.ref_no ? `，系统单号：${hit.ref_no}` : ''}）。请向用户确认后再决定是否重复提交。`;
+    },
+  },
+  {
+    name: 'submission_record',
+    description: '确认已成功提交到 ERP / 业务系统并回读单号后，登记到查重台账，防止后续重复录入。',
+    input_schema: obj(
+      { system: str('目标系统名称'), biz_id: str('唯一业务编号（如工单号）'), summary: str('简短摘要'), ref_no: str('目标系统返回的单号（可选）') },
+      ['system', 'biz_id', 'summary'],
+    ),
+    risk: () => 'L1',
+    idempotent: true,
+    title: (i) => `登记已录入台账：${i.biz_id}`,
+    async run(ctx, i) {
+      const rec = recordSubmission({ system: String(i.system ?? ''), bizId: String(i.biz_id ?? ''), summary: String(i.summary ?? ''), refNo: i.ref_no ? String(i.ref_no) : undefined, sessionId: ctx.sessionId });
+      return `已登记查重台账（${rec.system} · ${i.biz_id}${rec.ref_no ? ` → ${rec.ref_no}` : ''}）。`;
     },
   },
 ];

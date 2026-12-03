@@ -13,7 +13,7 @@ import { sandbox, touch } from '../sandbox/index.ts';
 import { canUseResource } from '../store/permissions.ts';
 import { confirmStep, getOp, startTask, type OpTrace } from './operator.ts';
 import { confirmWechatSend, getWechatDraft, prepareWechatMessage } from './wechat.ts';
-import { extractFields, forgetTemplates, type FieldSpec } from './extract.ts';
+import { extractFields, extractTable, forgetTemplates, type FieldSpec } from './extract.ts';
 import { buildSkillFromTrace, buildSkillFromWeb, describeSkillSteps, findSkillByName, listSkills, runSkill, saveSkill, skillRisk, type SkillParam } from './skills.ts';
 import * as repo from '../store/repo.ts';
 import { SYSTEM_DANGER, type Tool, type ToolCtx } from './tools.ts';
@@ -395,6 +395,28 @@ function nodeTools(userId?: string): Tool[] {
         if (!n.config.allow?.includes('screenshot')) throw new Error(`节点「${n.name}」需要开启「截屏」权限`);
         const fields: FieldSpec[] = Array.isArray(i.fields) ? i.fields.map((f: any) => (typeof f === 'string' ? { name: f } : { name: String(f.name ?? ''), pattern: f.pattern, required: f.required })) : [];
         return extractFields(ctx, n.id, String(i.window ?? ''), fields.filter((f) => f.name));
+      },
+    },
+    {
+      name: 'desktop_extract_table',
+      description: '从桌面软件窗口里的多行列表/表格中，按表头列名用离线 OCR 网格聚类直接抽取多行记录（0 Token），可选保存为 CSV/JSON 供 ask_user_select 让用户勾选后录入 ERP。',
+      input_schema: obj(
+        {
+          node: nodeParam,
+          window: str('目标软件窗口标题关键字，例如"工单"'),
+          columns: strArr('表头列名数组，例如 ["工单号","客户名称","数量","金额"]'),
+          save_as: str('可选：保存到工作区的路径，例如 extracted/orders.csv'),
+        },
+        ['node', 'window', 'columns'],
+      ),
+      risk: () => 'L0',
+      idempotent: true,
+      title: (i) => `从「${i.window}」抽取表格`,
+      async run(ctx, i) {
+        const n = pick(i.node);
+        if (!n.config.allow?.includes('screenshot')) throw new Error(`节点「${n.name}」需要开启「截屏」权限`);
+        const cols = Array.isArray(i.columns) ? i.columns.map(String).filter(Boolean) : [];
+        return extractTable(ctx, n.id, String(i.window ?? ''), cols, i.save_as ? String(i.save_as) : undefined);
       },
     },
     {

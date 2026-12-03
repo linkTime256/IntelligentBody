@@ -4,6 +4,8 @@
 import { db, newId, now } from '../store/db.ts';
 import * as repo from '../store/repo.ts';
 import { runJob } from '../nodes/hub.ts';
+import { sandbox } from '../sandbox/index.ts';
+import { toCsv } from '../services/table.ts';
 import { askText, lookAtImage } from './models.ts';
 import { appOf, type TextBox } from './operator.ts';
 
@@ -260,4 +262,81 @@ export async function extractFields(
   const tplNote = learned.template ? `，已缓存模板（${learned.template.app_key} v${learned.template.version}，下次同界面自动 0 Token 提取）` : '';
   const warn = issues.length ? `\n校验提醒：${issues.join('；')}` : '';
   return `来源：${learned.mode}${tplNote}\n抽取结果：\n${JSON.stringify(learned.values, null, 2)}${warn}`;
+}
+
+// ---------- 6.3 桌面多行表格离线 OCR 网格抽取（0 Token） ----------
+export function extractTableFromOcr(ocrTexts: TextBox[], columns: string[]): Record<string, string>[] {
+  if (!ocrTexts.length || !columns.length) return [];
+  // 1. 定位表头单元格及其列中心横坐标
+  const headers: { col: string; cx: number; top: number; bottom: number }[] = [];
+  for (const col of columns) {
+    const nc = norm(col);
+    const hit = ocrTexts.find((t) => norm(t.text) === nc) ?? ocrTexts.find((t) => norm(t.text).includes(nc));
+    if (hit) headers.push({ col, cx: hit.left + hit.width / 2, top: hit.top, bottom: hit.top + hit.height });
+  }
+  if (headers.length < Math.max(1, Math.ceil(columns.length * 0.5))) return [];
+  const headerBottom = Math.max(...headers.map((h) => h.bottom));
+
+  // 2. 收集表头以下的所有文本框，按纵坐标 top 聚类成行
+  const body = ocrTexts.filter((t) => t.top >= headerBottom - 2).sort((a, b) => a.top - b.top || a.left - b.left);
+  const lines: TextBox[][] = [];
+  for (const box of body) {
+    const cy = box.top + box.height / 2;
+    const prev = lines.at(-1);
+    if (prev) {
+      const pcy = prev[0].top + prev[0].height / 2;
+      if (Math.abs(cy - pcy) <= Math.max(14, prev[0].height * 0.7)) {
+        prev.push(box);
+        continue;
+      }
+    }
+    lines.push([box]);
+  }
+
+  // 3. 将每行文本框按横坐标距离归属到最近的表头列
+  const rows: Record<string, string>[] = [];
+  for (const line of lines) {
+    const rec: Record<string, string> = Object.fromEntries(columns.map((c) => [c, '']));
+    let filled = 0;
+    for (const box of line) {
+      const cx = box.left + box.width / 2;
+      let best = headers[0];
+      let bestDist = Math.abs(cx - best.cx);
+      for (const h of headers.slice(1)) {
+        const d = Math.abs(cx - h.cx);
+        if (d < bestDist) {
+          best = h;
+          bestDist = d;
+        }
+      }
+      if (bestDist <= 220) {
+        rec[best.col] = rec[best.col] ? `${rec[best.col]} ${box.text.trim()}` : box.text.trim();
+        filled++;
+      }
+    }
+    if (filled >= 1) rows.push(rec);
+  }
+  return rows;
+}
+
+export async function extractTable(
+  ctx: { sessionId: string },
+  nodeId: string,
+  window: string,
+  columns: string[],
+  saveAs?: string,
+): Promise<string> {
+  if (!columns.length) throw new Error('columns 不能为空，请提供表头列名列表');
+  const shot: any = await runJob(nodeId, 'screenshot', { window, ocr: true, max_width: 1400, format: 'jpeg' }, 45_000);
+  if (shot.blank) throw new Error(`窗口「${window}」截到的是一片空白`);
+  const rows = extractTableFromOcr(shot.texts ?? [], columns);
+  if (!rows.length) return `在窗口「${window}」里没有匹配到表头（${columns.join('、')}）对应的表格行。请确认表头名称与屏幕上一致。`;
+  let saved = '';
+  if (saveAs) {
+    const out = saveAs.trim();
+    const content = out.endsWith('.json') ? JSON.stringify(rows, null, 2) : toCsv(columns, rows.map((r) => columns.map((c) => r[c] ?? '')));
+    await sandbox.writeFile(ctx.sessionId, out, content);
+    saved = `\n已保存到工作区 ${out}（可直接传给 ask_user_select 让用户勾选确认）。`;
+  }
+  return `从「${window}」离线 OCR 抽取到 ${rows.length} 行表格（本次 0 Token）：\n${JSON.stringify(rows.slice(0, 30), null, 2)}${rows.length > 30 ? `\n…（还有 ${rows.length - 30} 行）` : ''}${saved}`;
 }
