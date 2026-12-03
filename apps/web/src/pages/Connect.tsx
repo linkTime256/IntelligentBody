@@ -297,6 +297,22 @@ function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; 
             </select>
           </label>
         )}
+        {kind.type === 'conn.web' && nodes.length > 0 && (
+          <label>
+            在哪里打开
+            <select value={v.config.via_node ?? ''} onChange={(e) => set('config', 'via_node', e.target.value || undefined)}>
+              <option value="">平台服务器（需要服务器安装 Playwright）</option>
+              {nodes
+                .filter((n) => (n.config.allow ?? []).includes('browser'))
+                .map((n) => (
+                  <option key={n.id} value={n.id}>
+                    在电脑「{n.name}」的浏览器里打开（复用已登录会话，无需接入内网）
+                  </option>
+                ))}
+            </select>
+            <small className="muted">选择某台电脑时，节点会启动专用 Edge/Chrome 窗口，第一次在该窗口手动登录一次即可一直保持登录。</small>
+          </label>
+        )}
         {kind.type === 'conn.http' && (
           <div className="ifm-spec">
             <strong>导入接口文档（可选）</strong>
@@ -435,6 +451,7 @@ function Section({ kinds, items, nodes, reload, empty }: { kinds: Kind[]; items:
 // ---------- 执行节点 ----------
 const ALLOW: [string, string, string][] = [
   ['http', '代发内网请求', '平台访问不到的内网系统，通过这台电脑去访问'],
+  ['browser', '操作浏览器', '通过本机专用 Edge/Chrome 按页面控件精准填写网页系统（ERP / OA）'],
   ['ui', '操作桌面软件', '找窗口、点按钮、填输入框（仅 Windows）'],
   ['file_put', '放入文件', '把文件放到这台电脑的指定目录'],
   ['file_get', '取回文件', '从指定目录取回文件（例如软件导出的报表）'],
@@ -448,7 +465,7 @@ function Nodes({ nodes, reload }: { nodes: NodeView[]; reload: () => void }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
-  const [allow, setAllow] = useState<string[]>(['http', 'ui', 'file_put', 'file_get', 'screenshot']);
+  const [allow, setAllow] = useState<string[]>(['http', 'browser', 'ui', 'file_put', 'file_get', 'screenshot']);
   const [setupId, setSetupId] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [nameErr, setNameErr] = useState('');

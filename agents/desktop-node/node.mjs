@@ -29,7 +29,7 @@ const args = Object.fromEntries(
 );
 const SERVER = String(args.server || process.env.ZQ_SERVER || '').replace(/\/$/, '');
 const TOKEN = String(args.token || process.env.ZQ_NODE_TOKEN || '');
-const ALLOW = String(args.allow || 'http,ui,file,screenshot').split(',').map((s) => s.trim());
+const ALLOW = String(args.allow || 'http,ui,file,screenshot,browser').split(',').map((s) => s.trim());
 const ROOT = path.resolve(String(args.root || path.join(os.homedir(), '智能躯体文件')));
 const IS_WIN = process.platform === 'win32';
 if (args.insecure === 'true') process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
@@ -64,7 +64,7 @@ for (const d of String(args.read || '').split(';').map((s) => s.trim()).filter(B
   else console.error(`--read 目录不存在，已忽略：${dir}`);
 }
 // 平台侧的作业类型 → 本机 --allow 名称
-const KIND_ALLOW = { http: 'http', shell: 'shell', ui: 'ui', file_put: 'file', file_get: 'file', screenshot: 'screenshot' };
+const KIND_ALLOW = { http: 'http', shell: 'shell', ui: 'ui', file_put: 'file', file_get: 'file', screenshot: 'screenshot', browser: 'browser' };
 const agentAllow = Object.entries(KIND_ALLOW)
   .filter(([, a]) => ALLOW.includes(a))
   .map(([k]) => k);
@@ -670,7 +670,214 @@ const handlers = {
     const user_active = lastOwnInput > 0 && typeof meta.idle_ms === 'number' && meta.idle_ms + 500 < sinceOwn;
     return { ...meta, user_active, format: p.format === 'jpeg' ? 'jpeg' : 'png', data, png: p.format === 'jpeg' ? undefined : data };
   },
+  async browser(p = {}) {
+    return runBrowserJob(p);
+  },
 };
+
+// ---------- 本机浏览器 DOM 通道（CDP，零依赖，复用 Node 内置 WebSocket） ----------
+const CDP_PORT = Number(process.env.ZQ_CDP_PORT || 9333);
+const CDP_BASE = `http://127.0.0.1:${CDP_PORT}`;
+
+function findBrowserExe() {
+  const cands = IS_WIN
+    ? [
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe'),
+      ]
+    : process.platform === 'darwin'
+      ? ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+      : ['/usr/bin/microsoft-edge', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  return cands.find((f) => f && fs.existsSync(f));
+}
+
+async function ensureCdpBrowser(startUrl) {
+  const check = async () => {
+    try {
+      const r = await fetch(`${CDP_BASE}/json/version`, { signal: AbortSignal.timeout(1500) });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  };
+  if (await check()) return;
+  const exe = findBrowserExe();
+  if (!exe) throw new Error('这台电脑上没有找到 Edge 或 Chrome 浏览器，无法启动浏览器通道');
+  const profileDir = path.join(IS_WIN ? (process.env.LOCALAPPDATA || os.homedir()) : os.homedir(), 'ZhinengQuti', 'browser');
+  fs.mkdirSync(profileDir, { recursive: true });
+  spawn(exe, [`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', startUrl || 'about:blank'], {
+    detached: true,
+    stdio: 'ignore',
+  }).unref();
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (await check()) return;
+  }
+  throw new Error(`启动浏览器超时（端口 ${CDP_PORT} 无响应），请确认本机可以打开 Edge / Chrome`);
+}
+
+function hostAllowed(urlStr, allowedHosts) {
+  try {
+    const u = new URL(urlStr);
+    if (!['http:', 'https:'].includes(u.protocol)) return false;
+    return allowedHosts.some((h) => u.hostname === h || u.hostname.endsWith('.' + h));
+  } catch {
+    return false;
+  }
+}
+
+async function openCdpClient(wsUrl) {
+  if (typeof WebSocket !== 'function') throw new Error('当前 Node 版本不支持内置 WebSocket，请升级到 Node 22+');
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let seq = 0;
+    const pending = new Map();
+    const timer = setTimeout(() => reject(new Error('连接浏览器调试端口超时')), 10_000);
+    ws.addEventListener('open', () => {
+      clearTimeout(timer);
+      resolve({
+        send(method, params = {}, timeoutMs = 30_000) {
+          return new Promise((res, rej) => {
+            const id = ++seq;
+            const t = setTimeout(() => {
+              pending.delete(id);
+              rej(new Error(`CDP ${method} 超时`));
+            }, timeoutMs);
+            pending.set(id, { res, rej, t });
+            ws.send(JSON.stringify({ id, method, params }));
+          });
+        },
+        close() {
+          for (const p of pending.values()) {
+            clearTimeout(p.t);
+            p.rej(new Error('CDP 连接已关闭'));
+          }
+          pending.clear();
+          try {
+            ws.close();
+          } catch {}
+        },
+      });
+    });
+    ws.addEventListener('error', () => {
+      clearTimeout(timer);
+      reject(new Error('连接浏览器调试端口失败'));
+    });
+    ws.addEventListener('message', (ev) => {
+      let msg;
+      try {
+        msg = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      if (msg.id && pending.has(msg.id)) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        clearTimeout(p.t);
+        if (msg.error) p.rej(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else p.res(msg.result);
+      }
+    });
+  });
+}
+
+async function runBrowserJob(p) {
+  const allowed = Array.isArray(p.allowed_hosts) ? p.allowed_hosts : [];
+  if (!p.start_url || !hostAllowed(p.start_url, allowed)) throw new Error('start_url 不在允许的域名列表里');
+  await ensureCdpBrowser(p.start_url);
+  const targets = await (await fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(5000) })).json();
+  let page = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl && hostAllowed(t.url, allowed));
+  let needGotoStart = false;
+  if (!page) {
+    const created = await fetch(`${CDP_BASE}/json/new?${encodeURIComponent(p.start_url)}`, { method: 'PUT', signal: AbortSignal.timeout(5000) }).catch(() => null);
+    if (created?.ok) page = await created.json();
+    else {
+      page = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      needGotoStart = true;
+    }
+  }
+  if (!page?.webSocketDebuggerUrl) throw new Error('没有找到可用的浏览器标签页');
+
+  const cdp = await openCdpClient(page.webSocketDebuggerUrl);
+  const evalJs = async (expression, awaitPromise = true) => {
+    const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise });
+    if (r.exceptionDetails) {
+      const msg = r.exceptionDetails.exception?.description || r.exceptionDetails.text || '页面脚本执行失败';
+      throw new Error(String(msg).split('\n')[0].replace(/^Error:\s*/, ''));
+    }
+    return r.result?.value;
+  };
+  const navigateTo = async (url) => {
+    if (!hostAllowed(url, allowed)) throw new Error(`禁止跳转到白名单以外的网址：${url}`);
+    await cdp.send('Page.navigate', { url });
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const ready = await evalJs('document.readyState', false).catch(() => '');
+      if (ready === 'complete' || ready === 'interactive') break;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  };
+
+  const results = [];
+  let failed = false;
+  try {
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('DOM.enable').catch(() => {});
+    if (needGotoStart || !hostAllowed(page.url, allowed)) await navigateTo(p.start_url);
+    if (p.lib) await evalJs(p.lib, false);
+
+    for (const st of p.steps ?? []) {
+      try {
+        if (st.op === 'navigate') {
+          await navigateTo(st.url);
+          if (p.lib) await evalJs(p.lib, false);
+          results.push({ stepIndex: st.stepIndex, label: '跳转', value: '已打开' });
+        } else if (st.op === 'eval') {
+          if (p.lib) await evalJs(p.lib, false);
+          const val = await evalJs(st.expr, true);
+          if (st.settle) await evalJs('window.__zq && window.__zq.domQuiet ? window.__zq.domQuiet(5000) : true', true).catch(() => {});
+          results.push({ stepIndex: st.stepIndex, label: st.label, value: val });
+        } else if (st.op === 'key') {
+          const k = String(st.key || 'Enter');
+          const keyCode = k === 'Enter' ? 13 : k === 'Tab' ? 9 : k === 'Escape' ? 27 : 0;
+          await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, windowsVirtualKeyCode: keyCode, text: k === 'Enter' ? '\r' : '' });
+          await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: keyCode });
+          if (st.settle) await evalJs('window.__zq && window.__zq.domQuiet ? window.__zq.domQuiet(5000) : true', true).catch(() => {});
+          results.push({ stepIndex: st.stepIndex, label: st.label, value: `已按 ${k}` });
+        } else if (st.op === 'screenshot') {
+          const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+          results.push({ stepIndex: st.stepIndex, name: st.name, screenshot: shot.data });
+        } else if (st.op === 'upload') {
+          const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zq-up-'));
+          const fp = path.join(tmpDir, path.basename(st.filename || 'file'));
+          fs.writeFileSync(fp, Buffer.from(st.data, 'base64'));
+          try {
+            const doc = await cdp.send('DOM.getDocument', { depth: 1 });
+            const found = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: st.selector || 'input[type=file]' });
+            if (!found?.nodeId) throw new Error(`没有找到上传控件 ${st.selector || 'input[type=file]'}`);
+            await cdp.send('DOM.setFileInputFiles', { nodeId: found.nodeId, files: [fp] });
+            results.push({ stepIndex: st.stepIndex, label: st.label, value: `已选择文件 ${path.basename(fp)}` });
+          } finally {
+            setTimeout(() => fs.rm(tmpDir, { recursive: true, force: true }, () => {}), 15_000).unref?.();
+          }
+        }
+      } catch (e) {
+        failed = true;
+        results.push({ stepIndex: st.stepIndex, label: st.label, error: e.message });
+        break;
+      }
+    }
+    if (p.lib) await evalJs(p.lib, false).catch(() => {});
+    const snapshot = await evalJs('window.__zq ? window.__zq.snapshot(2500) : { title: document.title, url: location.href }', false).catch(() => null);
+    return { results, failed, snapshot };
+  } finally {
+    cdp.close();
+  }
+}
 
 // ---------- 自检：在这台电脑上把"看、认字、动手、核对"各跑一遍 ----------
 // 网页上点「电脑自检」会通过 ui 作业（selftest: true）调用；命令行 --self-test 也用它

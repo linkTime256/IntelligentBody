@@ -9,9 +9,10 @@ import path from 'node:path';
 import { config } from '../config.ts';
 import { getSecrets, listIntegrations, type Integration } from '../store/integrations.ts';
 import { redact } from '../store/vault.ts';
+import { runWebOnNode } from './browser-node.ts';
 import type { RiskLevel } from '../../../../packages/contracts/src/index.ts';
 
-export type WebCfg = { start_url: string; description?: string; allowed_hosts?: string[]; headless?: boolean; submit_words?: string };
+export type WebCfg = { start_url: string; description?: string; allowed_hosts?: string[]; headless?: boolean; submit_words?: string; via_node?: string };
 
 export const STEP_KINDS = ['login', 'goto', 'fill', 'click', 'select', 'check', 'upload', 'press', 'wait', 'read', 'table', 'screenshot', 'download'] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -570,11 +571,12 @@ function formatSnap(sn: Snap, withText = true) {
 }
 
 export async function runWeb(c: Integration<WebCfg>, rawSteps: unknown, ctx: WebRunCtx): Promise<string> {
+  const { steps, errors } = normalizeSteps(rawSteps);
+  if (errors.length) return `步骤格式有问题，没有执行：\n${errors.join('\n')}\n\n${STEP_GUIDE}`;
+  if (c.config.via_node) return runWebOnNode(c, steps, ctx);
   const s = getSecrets(c.id);
   const secretOnly = { password: s.password ?? '' }; // 只隐藏密码，账号不算机密
   const fillVars = (x: string) => x.replace(/\{\{(\w+)\}\}/g, (_, k) => s[k] ?? '');
-  const { steps, errors } = normalizeSteps(rawSteps);
-  if (errors.length) return `步骤格式有问题，没有执行：\n${errors.join('\n')}\n\n${STEP_GUIDE}`;
   const start = new URL(c.config.start_url);
   const allowed = new Set([start.hostname, ...(c.config.allowed_hosts ?? [])]);
   const checkUrl = (u: string) => {

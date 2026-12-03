@@ -250,14 +250,14 @@ router.get('/api/nodes/local-info', () => ({ platform: process.platform, script:
 router.post('/api/nodes', async ({ req, body }) => {
   const b = await body();
   if (!String(b.name ?? '').trim()) throw new HttpError(400, '请填写名称');
-  const allow = (Array.isArray(b.allow) ? b.allow : ['http', 'ui', 'file_put', 'file_get', 'screenshot']).filter((k: string) => k in JOB_LABEL);
+  const allow = (Array.isArray(b.allow) ? b.allow : ['http', 'browser', 'ui', 'file_put', 'file_get', 'screenshot']).filter((k: string) => k in JOB_LABEL);
   const { node, token } = createNode(String(b.name).trim(), allow, b.description);
   return { node: view(node), token, server: addr(req, b.server), command: startCommand(addr(req, b.server), token, allow) };
 });
 // 平台和桌面软件在同一台电脑：平台自己启动节点程序，什么都不用装
 router.post('/api/nodes/local', async ({ body }) => {
   const b = await body();
-  const allow = (Array.isArray(b.allow) && b.allow.length ? b.allow : ['http', 'ui', 'file_put', 'file_get', 'screenshot', 'shell']).filter((k: string) => k in JOB_LABEL);
+  const allow = (Array.isArray(b.allow) && b.allow.length ? b.allow : ['http', 'browser', 'ui', 'file_put', 'file_get', 'screenshot', 'shell']).filter((k: string) => k in JOB_LABEL);
   const n = enableLocal(allow);
   for (let i = 0; i < 40 && !nodeOnline(n.id); i++) await new Promise((r) => setTimeout(r, 250));
   return { ...nodeView(n), online: nodeOnline(n.id) };
