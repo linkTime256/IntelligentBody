@@ -90,6 +90,9 @@ export const api = {
   deleteSkill: (id: string) => req('DELETE', `/api/skills/${id}`),
   usage: (days = 30) => req<UsageSummary>('GET', `/api/usage?days=${days}`),
   setUsageQuota: (monthly_token_quota: number) => req('PUT', '/api/usage/quota', { monthly_token_quota }),
+  knowledge: () => req<KnowledgeDocView[]>('GET', '/api/knowledge'),
+  addKnowledge: (body: { title: string; category?: string; access?: 'all' | 'admin'; content: string }) => req<KnowledgeDocView>('POST', '/api/knowledge', body),
+  deleteKnowledge: (id: string) => req('DELETE', `/api/knowledge/${id}`),
 };
 
 export type SandboxStatus = {
@@ -197,4 +200,13 @@ export type UsageSummary = {
   by_user: { user_id: string; user_name: string; calls: number; input: number; output: number; cost: number }[];
   by_model: { model: string; kind: string; calls: number; input: number; output: number; cost: number }[];
   by_day: { day: string; calls: number; tokens: number; cost: number }[];
+};
+export type KnowledgeDocView = {
+  id: string;
+  title: string;
+  category: string;
+  access: 'all' | 'admin' | string[];
+  chunk_count: number;
+  created_at: string;
+  updated_at: string;
 };

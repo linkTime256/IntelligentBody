@@ -16,6 +16,7 @@ import { enableLocal, isLocal, localStatus, NODE_SCRIPT, serverAddress, shellLau
 import { deleteSchedule, describeSchedule, fire, getSchedule, listSchedules, saveSchedule, setEnabled } from './scheduler/scheduler.ts';
 import { deleteSkill, listSkills, setSkillAccess, setSkillEnabled } from './agent/skills.ts';
 import { setMonthlyQuota, usageSummary } from './store/usage.ts';
+import { deleteKnowledgeDoc, listKnowledgeDocs, saveKnowledgeDoc } from './store/knowledge.ts';
 import {
   deleteContact,
   deleteIntegration,
@@ -433,4 +434,30 @@ router.put('/api/usage/quota', async ({ req, body }) => {
   const b = await body();
   setMonthlyQuota(Number(b.monthly_token_quota ?? 0));
   return { ok: true, quota: Number(b.monthly_token_quota ?? 0) };
+});
+
+// ---------- 组织知识库 ----------
+router.get('/api/knowledge', ({ req }) => {
+  const u = userOf(req);
+  return listKnowledgeDocs(u?.role === 'admin' ? undefined : u?.id);
+});
+router.post('/api/knowledge', async ({ req, body }) => {
+  if (userOf(req)?.role !== 'admin') throw new HttpError(403, '只有管理员可以上传知识文档');
+  const b = await body();
+  try {
+    return saveKnowledgeDoc({
+      title: String(b.title ?? ''),
+      content: String(b.content ?? ''),
+      category: b.category ? String(b.category) : '通用',
+      access: b.access === 'admin' ? 'admin' : 'all',
+      created_by: userOf(req)?.id,
+    });
+  } catch (e) {
+    throw new HttpError(400, (e as Error).message);
+  }
+});
+router.del('/api/knowledge/:id', ({ req, params }) => {
+  if (userOf(req)?.role !== 'admin') throw new HttpError(403, '只有管理员可以删除知识文档');
+  deleteKnowledgeDoc(params.id);
+  return { ok: true };
 });

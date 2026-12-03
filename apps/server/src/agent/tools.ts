@@ -9,6 +9,7 @@ import * as repo from '../store/repo.ts';
 import { BlockedError, safeFetch } from '../net/safe-fetch.ts';
 import { quotaBytes, quotaCheck, sandbox, touch, usage } from '../sandbox/index.ts';
 import { integrationTools } from './integration-tools.ts';
+import { searchKnowledge } from '../store/knowledge.ts';
 import { preview, readTable, TableError, toCsv, toRecords, type Table } from '../services/table.ts';
 
 // 交付的文件复制到沙箱之外单独保存，沙箱销毁后依然可以下载
@@ -343,6 +344,19 @@ ${JSON.stringify(show, null, 1)}${recs.length > 50 ? `\n…（还有 ${recs.leng
         if (e instanceof repo.VersionConflict) return `版本冲突：当前版本是 ${e.current?.version ?? 0}，内容如下，请合并后重试：\n${e.current?.content ?? ''}`;
         throw e;
       }
+    },
+  },
+  {
+    name: 'knowledge_search',
+    description: '检索公司共享知识库（制度、流程手册、报销标准、产品目录等）。遇到组织规则、业务制度、操作规范相关问题时优先检索。',
+    input_schema: obj({ query: str('检索关键词或问题'), top_k: { type: 'number', description: '返回条数，默认 5' } }, ['query']),
+    risk: () => 'L0',
+    idempotent: true,
+    title: (i) => `检索知识库：${String(i.query ?? '').slice(0, 30)}`,
+    async run(ctx, i) {
+      const hits = searchKnowledge(repo.sessionOwner(ctx.sessionId), String(i.query ?? ''), Number(i.top_k ?? 5));
+      if (!hits.length) return '知识库里没有找到相关内容。';
+      return hits.map((h, idx) => `【${idx + 1}. ${h.title}（${h.category}）】\n${h.content}`).join('\n\n');
     },
   },
 ];

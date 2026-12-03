@@ -136,6 +136,24 @@ CREATE TABLE IF NOT EXISTS usage_records (
 );
 CREATE INDEX IF NOT EXISTS usage_user_time ON usage_records(user_id, created_at);
 CREATE INDEX IF NOT EXISTS usage_time ON usage_records(created_at);
+CREATE TABLE IF NOT EXISTS knowledge_docs (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '通用',
+  access TEXT NOT NULL DEFAULT '"all"',
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  doc_id TEXT NOT NULL REFERENCES knowledge_docs(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  terms TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS knowledge_chunks_doc ON knowledge_chunks(doc_id);
 `);
 
 // 老数据库补列（新建的库已经有）
