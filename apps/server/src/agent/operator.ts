@@ -6,7 +6,8 @@ import { config } from '../config.ts';
 import { sandbox } from '../sandbox/index.ts';
 import * as repo from '../store/repo.ts';
 import { runJob } from '../nodes/hub.ts';
-import { askText, lookAtImage } from './models.ts';
+import { askText, lookAtImage, visionModelName } from './models.ts';
+import { recordUsage } from '../store/usage.ts';
 
 export type Mark = { id: number; name: string; type: string; left: number; top: number; width: number; height: number };
 export type TextBox = { text: string; left: number; top: number; width: number; height: number };
@@ -583,11 +584,12 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
     let modeLabel: '文字' | '看图' = '看图';
     const settings = repo.getSettings();
     const canTextFirst = config.run.operatorTextFirst && op.noChange === 0 && (obs.marks?.length ?? 0) >= 6 && !obs.blank;
+    const ownerId = repo.sessionOwner(op.sessionId);
     if (canTextFirst) {
       try {
         const td = parseDecision(
           await askText(settings, buildTextPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
-            if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
+            recordUsage({ userId: ownerId, sessionId: op.sessionId, runId: ctx.runId, model: settings.model_provider === 'anthropic' ? settings.anthropic_model : settings.openai_model, kind: 'text', input: u.input, output: u.output });
           }),
         );
         // 文本模式下若要求看图、或企图盲点无 mark 坐标，则无缝回退给看图模型
@@ -604,7 +606,7 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
       try {
         d = parseDecision(
           await lookAtImage(settings, { data: obs.data, mime: 'image/jpeg' }, buildPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
-            if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
+            recordUsage({ userId: ownerId, sessionId: op.sessionId, runId: ctx.runId, model: visionModelName(settings), kind: 'vision', input: u.input, output: u.output });
           }),
         );
         modeLabel = '看图';

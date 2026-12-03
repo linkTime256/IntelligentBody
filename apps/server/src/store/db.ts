@@ -123,6 +123,19 @@ CREATE TABLE IF NOT EXISTS skills (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS usage_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  session_id TEXT,
+  run_id TEXT,
+  model TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'chat',
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS usage_user_time ON usage_records(user_id, created_at);
+CREATE INDEX IF NOT EXISTS usage_time ON usage_records(created_at);
 `);
 
 // 老数据库补列（新建的库已经有）

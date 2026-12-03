@@ -88,6 +88,8 @@ export const api = {
   setSkillEnabled: (id: string, enabled: boolean) => req<SkillView>('PUT', `/api/skills/${id}`, { enabled }),
   setSkillAccess: (id: string, access: 'all' | 'admin' | string[]) => req<SkillView>('PUT', `/api/skills/${id}`, { access }),
   deleteSkill: (id: string) => req('DELETE', `/api/skills/${id}`),
+  usage: (days = 30) => req<UsageSummary>('GET', `/api/usage?days=${days}`),
+  setUsageQuota: (monthly_token_quota: number) => req('PUT', '/api/usage/quota', { monthly_token_quota }),
 };
 
 export type SandboxStatus = {
@@ -187,4 +189,12 @@ export type SkillView = {
   heals: number;
   created_at: string;
   updated_at: string;
+};
+export type UsageSummary = {
+  days: number;
+  quota: number;
+  totals: { calls: number; input: number; output: number; tokens: number; cost_cny: number };
+  by_user: { user_id: string; user_name: string; calls: number; input: number; output: number; cost: number }[];
+  by_model: { model: string; kind: string; calls: number; input: number; output: number; cost: number }[];
+  by_day: { day: string; calls: number; tokens: number; cost: number }[];
 };

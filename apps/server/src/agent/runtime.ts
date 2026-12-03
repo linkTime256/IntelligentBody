@@ -8,6 +8,7 @@ import { createModel, ModelError } from './models.ts';
 import { buildSystemPrompt } from './prompt.ts';
 import { resetRunVisionSteps } from './operator.ts';
 import { allTools, findTool, needsApproval, grantKey } from './tools.ts';
+import { checkMonthlyQuota, recordUsage } from '../store/usage.ts';
 
 const controllers = new Map<string, AbortController>();
 
@@ -216,8 +217,15 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
         }
       }
 
-      emitLive(sid, { type: 'message.delta.reset', run_id: run.id });
       const ownerId = repo.sessionOwner(sid);
+      const quotaErr = checkMonthlyQuota(ownerId);
+      if (quotaErr) {
+        appendEvent(sid, run.id, 'message.assistant', { content: [{ type: 'text', text: quotaErr }] });
+        repo.setRunStatus(run.id, 'completed', '达到月度 Token 配额');
+        return;
+      }
+
+      emitLive(sid, { type: 'message.delta.reset', run_id: run.id });
       const result = await model.complete({
         system: buildSystemPrompt(sid, model.label),
         messages: buildMessages(events),
@@ -225,7 +233,9 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
         signal: ac.signal,
         onDelta: (text) => emitLive(sid, { type: 'message.delta', run_id: run.id, text }),
       });
-      if (result.usage) repo.addRunTokens(run.id, result.usage.input + result.usage.output);
+      if (result.usage) {
+        recordUsage({ userId: ownerId, sessionId: sid, runId: run.id, model: model.label, kind: 'chat', input: result.usage.input, output: result.usage.output });
+      }
       if (ac.signal.aborted) return;
       appendEvent(sid, run.id, 'message.assistant', { content: result.content });
       if (!result.content.some((b) => b.type === 'tool_use')) {

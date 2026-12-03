@@ -15,6 +15,7 @@ import { authNode, complete, createNode, JOB_LABEL, nodeOnline, poll, recentJobs
 import { enableLocal, isLocal, localStatus, NODE_SCRIPT, serverAddress, shellLauncher, startCommand, startLocal, stopLocal, windowsLauncher } from './nodes/launcher.ts';
 import { deleteSchedule, describeSchedule, fire, getSchedule, listSchedules, saveSchedule, setEnabled } from './scheduler/scheduler.ts';
 import { deleteSkill, listSkills, setSkillAccess, setSkillEnabled } from './agent/skills.ts';
+import { setMonthlyQuota, usageSummary } from './store/usage.ts';
 import {
   deleteContact,
   deleteIntegration,
@@ -419,4 +420,17 @@ router.put('/api/skills/:id', async ({ params, body }) => {
 router.del('/api/skills/:id', ({ params }) => {
   deleteSkill(params.id);
   return { ok: true };
+});
+
+// ---------- 用量与费用看板 ----------
+router.get('/api/usage', ({ req, query }) => {
+  const u = userOf(req);
+  const days = Number(query.get('days') ?? 30) || 30;
+  return usageSummary({ days, userId: u?.role === 'admin' ? undefined : u?.id });
+});
+router.put('/api/usage/quota', async ({ req, body }) => {
+  if (userOf(req)?.role !== 'admin') throw new HttpError(403, '只有管理员可以修改配额');
+  const b = await body();
+  setMonthlyQuota(Number(b.monthly_token_quota ?? 0));
+  return { ok: true, quota: Number(b.monthly_token_quota ?? 0) };
 });
