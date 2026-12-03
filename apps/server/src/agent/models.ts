@@ -375,6 +375,57 @@ class DemoClient implements ModelClient {
   }
 }
 
+// ---------- 纯文本决策（用于感知分层与模板抽取，比看图模型便宜一个数量级） ----------
+export async function askText(s: Settings, prompt: string, signal?: AbortSignal, onUsage?: (u: TokenUsage) => void): Promise<string> {
+  if (s.model_provider === 'anthropic') {
+    if (!s.anthropic_api_key) throw new ModelError('还没有配置模型');
+    const model = s.anthropic_model || 'claude-sonnet-5-5';
+    const res = await fetchRetry(
+      (s.anthropic_base_url || 'https://api.anthropic.com').replace(/\/$/, '').replace(/\/v1$/, '') + '/v1/messages',
+      {
+        method: 'POST',
+        signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': s.anthropic_api_key, authorization: `Bearer ${s.anthropic_api_key}`, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model, max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }),
+      },
+      '文本模型',
+    );
+    await ensureOk(res, '文本模型');
+    const j: any = await res.json();
+    const reply = (j.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+    onUsage?.(
+      j.usage
+        ? { input: Number(j.usage.input_tokens ?? 0), output: Number(j.usage.output_tokens ?? 0) }
+        : { input: Math.ceil(prompt.length / 3), output: Math.ceil(reply.length / 3) },
+    );
+    return reply;
+  }
+  if (s.model_provider === 'openai') {
+    if (!s.openai_api_key || !s.openai_model) throw new ModelError('还没有配置模型');
+    const res = await fetchRetry(
+      s.openai_base_url.replace(/\/$/, '') + '/chat/completions',
+      {
+        method: 'POST',
+        signal,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${s.openai_api_key}` },
+        body: JSON.stringify({ model: s.openai_model, max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }),
+      },
+      `文本模型 ${s.openai_model}`,
+    );
+    await ensureOk(res, `文本模型 ${s.openai_model}`);
+    const j: any = await res.json();
+    const c = j.choices?.[0]?.message?.content;
+    const reply = Array.isArray(c) ? c.map((x: any) => x.text ?? '').join('') : String(c ?? '');
+    onUsage?.(
+      j.usage
+        ? { input: Number(j.usage.prompt_tokens ?? j.usage.input_tokens ?? 0), output: Number(j.usage.completion_tokens ?? j.usage.output_tokens ?? 0) }
+        : { input: Math.ceil(prompt.length / 3), output: Math.ceil(reply.length / 3) },
+    );
+    return reply;
+  }
+  throw new ModelError('演示模式下不能执行文本决策，请先在「设置」里配置真实模型');
+}
+
 // ---------- 看图：让模型看截图并回答问题 ----------
 // 主模型不一定能看图（例如 qwen-max），所以单独配置一个看图模型；留空时：Claude 用同一个模型，通义千问用 qwen3-vl-plus
 export function visionModelName(s: Settings) {

@@ -6,7 +6,7 @@ import { config } from '../config.ts';
 import { sandbox } from '../sandbox/index.ts';
 import * as repo from '../store/repo.ts';
 import { runJob } from '../nodes/hub.ts';
-import { lookAtImage } from './models.ts';
+import { askText, lookAtImage } from './models.ts';
 
 export type Mark = { id: number; name: string; type: string; left: number; top: number; width: number; height: number };
 export type TextBox = { text: string; left: number; top: number; width: number; height: number };
@@ -37,7 +37,19 @@ export type Action =
   | { type: 'done'; summary: string }
   | { type: 'fail'; reason: string }
   | { type: 'ask_user'; question: string };
-export type Decision = { thought: string; action: Action; actions?: Action[]; irreversible?: boolean; expect?: string };
+export type Decision = { thought: string; action: Action; actions?: Action[]; irreversible?: boolean; expect?: string; need_image?: boolean };
+
+export type TraceEntry = {
+  act: 'focus' | 'click' | 'type' | 'key' | 'wait' | 'launch';
+  window?: string;
+  text?: string;
+  keys?: string;
+  ms?: number;
+  loc?: { uia?: { name: string; type?: string }; ocr?: string; rel?: [number, number] };
+  irreversible?: boolean;
+  desc: string;
+};
+export type OpTrace = { id: string; sessionId: string; nodeId: string; goal: string; targetWindow?: string; doneWhen?: string; steps: TraceEntry[]; createdAt: number };
 
 type Step = { n: number; thought: string; action: string; result: string };
 type Op = {
@@ -53,6 +65,7 @@ type Op = {
   noChange: number;
   doneRejected: number;
   recentKeys: string[];
+  trace: TraceEntry[];
   history: Step[];
   shots: number;
   pending?: { decision: Decision; obs: Observation; image: string; desc: string; app?: string };
@@ -86,6 +99,7 @@ export function getOp(id: string): Op | undefined {
     op = repo.loadOperatorOp<Op>(id, 'operator');
     if (op) {
       if (!Array.isArray(op.recentKeys)) op.recentKeys = [];
+      if (!Array.isArray(op.trace)) op.trace = [];
       ops.set(id, op);
     }
   }
@@ -250,6 +264,42 @@ export function appOf(title?: string) {
   return (parts.at(-1) ?? '').trim().slice(0, 40);
 }
 
+// 文本模式提示词：把控件和 OCR 文字按相对坐标整理成清单，优先用便宜的纯文本模型决策，拿不准时输出 {"need_image":true}
+export function buildTextPrompt(goal: string, obs: Observation, history: Step[], note?: string, doneWhen?: string) {
+  const w = Math.max(1, obs.width || 1);
+  const h = Math.max(1, obs.height || 1);
+  const marks = (obs.marks ?? [])
+    .map((m) => {
+      const rx = Math.round(((m.left + m.width / 2 - obs.left) / w) * 1000);
+      const ry = Math.round(((m.top + m.height / 2 - obs.top) / h) * 1000);
+      return `[${m.id}] ${m.type}「${m.name || '（无名称）'}」@(${rx},${ry})`;
+    })
+    .join('\n');
+  const hist = history.slice(-MAX_HISTORY_IN_PROMPT).map((x) => `${x.n}. ${x.thought ? `想法：${x.thought}；` : ''}动作：${x.action}；结果：${x.result}`).join('\n') || '（还没有做任何操作）';
+  return `你是替用户操作 Windows 电脑的操作员。下面是通过系统控件树和文字识别提取出的当前界面元素清单（坐标为 0~1000 相对位置，未附图片以节省费用）。
+
+目标：${goal}
+${doneWhen ? `做完的标志：界面上能看到「${doneWhen}」\n` : ''}${note ? `用户补充：${note}\n` : ''}
+规则：
+1. 如果从下面的控件和文字清单能明确判断下一步，直接按编号（mark）或快捷键输出 JSON（禁止编造无编号的 x/y 坐标）。
+2. 如果界面信息不全、需要看布局/图标才能判断，直接输出 {"need_image":true}，系统会把截图发给看图模型处理。
+3. 发送、提交、保存、删除、付款等不可逆动作，irreversible 必须是 true。
+4. 可以用 actions 数组一次返回最多 4 个连续确定性小动作（不可逆动作必须单独返回）。
+
+当前前台窗口：${obs.foreground || '（未知）'}
+打开的窗口：${(obs.windows ?? []).join('、') || '（未知）'}
+界面元素清单（Text 是识别出的文字）：
+${marks}
+
+已经做过的步骤：
+${hist}
+
+只输出一个 JSON（不要加说明）：
+单步：{"action": {...}, "irreversible": false, "expect": "预期变化", "thought": "一句话理由"}
+多步：{"actions": [{...}], "irreversible": false, "expect": "预期变化", "thought": "一句话理由"}
+需要看图：{"need_image": true}`;
+}
+
 // ---------- 让模型决定下一步 ----------
 export function buildPrompt(goal: string, obs: Observation, history: Step[], note?: string, doneWhen?: string) {
   const marks = (obs.marks ?? []).map((m) => `[${m.id}] ${m.type}「${m.name || '（无名称）'}」`).join('\n') || '（这个窗口里系统既识别不出控件也认不出文字，需要按截图上的位置用坐标点击）';
@@ -347,6 +397,9 @@ export function parseDecision(text: string): Decision {
   let d: any;
   for (const c of [...fenced, ...balancedObjects(text)]) {
     const v = tryParse(c);
+    if (v?.need_image === true) {
+      return { thought: String(v.thought ?? ''), action: { type: 'wait', ms: 200 }, actions: [], need_image: true };
+    }
     const list = Array.isArray(v?.actions) ? v.actions.filter((x: any) => x && typeof x === 'object' && x.type) : [];
     if (list.length) {
       d = { ...v, action: list[0], actions: list.slice(0, MAX_BATCH_ACTIONS) };
@@ -412,6 +465,39 @@ async function observe(op: Op, ctx: OpCtx): Promise<{ obs: Observation; image: s
   const image = `screens/${op.id}/${String(++op.shots).padStart(3, '0')}.jpg`;
   await sandbox.writeFile(ctx.sessionId, image, Buffer.from(r.data, 'base64'));
   return { obs, image };
+}
+
+function toTraceEntry(op: Op, a: Action, obs: Observation, desc: string, irreversible?: boolean): TraceEntry | null {
+  const win = op.targetWindow || appOf(obs.foreground) || undefined;
+  switch (a.type) {
+    case 'focus_window':
+      return { act: 'focus', window: a.title, desc };
+    case 'launch':
+      return { act: 'launch', text: a.app, desc };
+    case 'type':
+      return { act: 'type', window: win, text: a.text, irreversible, desc };
+    case 'key':
+      return { act: 'key', window: win, keys: a.keys, irreversible, desc };
+    case 'wait':
+      return { act: 'wait', ms: a.ms ?? 1000, desc };
+    case 'click': {
+      const m = a.mark ? obs.marks?.find((k) => k.id === a.mark) : undefined;
+      const w = Math.max(1, obs.width || 1);
+      const h = Math.max(1, obs.height || 1);
+      const rel: [number, number] | undefined = m
+        ? [Math.round(((m.left + m.width / 2 - obs.left) / w) * 1000), Math.round(((m.top + m.height / 2 - obs.top) / h) * 1000)]
+        : a.x !== undefined && a.y !== undefined
+          ? [Math.round(Number(a.x)), Math.round(Number(a.y))]
+          : undefined;
+      const loc: TraceEntry['loc'] = {};
+      if (m && m.type !== 'Text' && m.name) loc.uia = { name: m.name, type: m.type };
+      if (m && m.name) loc.ocr = m.name;
+      if (rel) loc.rel = rel;
+      return { act: 'click', window: win, loc, irreversible, desc };
+    }
+    default:
+      return null;
+  }
 }
 
 async function act(op: Op, a: Action, obs: Observation): Promise<string> {
@@ -493,18 +579,41 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
     op.lastSig = undefined;
     op.lastActType = undefined;
     if (ctx.runId) runVisionSteps.set(ctx.runId, (runVisionSteps.get(ctx.runId) ?? 0) + 1);
-    let d: Decision;
-    try {
-      d = parseDecision(
-        await lookAtImage(repo.getSettings(), { data: obs.data, mime: 'image/jpeg' }, buildPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
-          if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
-        }),
-      );
-    } catch (e) {
-      // 模型偶尔不按格式回答，记一笔再试一次
-      op.history.push({ n: op.history.length + 1, thought: '', action: '（没能决定下一步）', result: (e as Error).message.slice(0, 160) });
-      if (op.history.slice(-2).every((h) => h.action === '（没能决定下一步）')) return finish(op, `没能完成：看图模型连续两次没能给出下一步（${(e as Error).message.slice(0, 120)}）。可以在「设置」里换一个看图模型。`);
-      continue;
+    let d: Decision | undefined;
+    let modeLabel: '文字' | '看图' = '看图';
+    const settings = repo.getSettings();
+    const canTextFirst = config.run.operatorTextFirst && op.noChange === 0 && (obs.marks?.length ?? 0) >= 6 && !obs.blank;
+    if (canTextFirst) {
+      try {
+        const td = parseDecision(
+          await askText(settings, buildTextPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
+            if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
+          }),
+        );
+        // 文本模式下若要求看图、或企图盲点无 mark 坐标，则无缝回退给看图模型
+        const wantsBlindXy = (td.actions ?? [td.action]).some((x) => x.type === 'click' && !x.mark && x.x !== undefined);
+        if (!td.need_image && !wantsBlindXy) {
+          d = td;
+          modeLabel = '文字';
+        }
+      } catch {
+        // 文本模式解析或调用失败，静默回退看图模型
+      }
+    }
+    if (!d) {
+      try {
+        d = parseDecision(
+          await lookAtImage(settings, { data: obs.data, mime: 'image/jpeg' }, buildPrompt(op.goal, obs, op.history, note, op.doneWhen), ctx.signal, (u) => {
+            if (ctx.runId) repo.addRunTokens(ctx.runId, u.input + u.output);
+          }),
+        );
+        modeLabel = '看图';
+      } catch (e) {
+        // 模型偶尔不按格式回答，记一笔再试一次
+        op.history.push({ n: op.history.length + 1, thought: '', action: '（没能决定下一步）', result: (e as Error).message.slice(0, 160) });
+        if (op.history.slice(-2).every((h) => h.action === '（没能决定下一步）')) return finish(op, `没能完成：看图模型连续两次没能给出下一步（${(e as Error).message.slice(0, 120)}）。可以在「设置」里换一个看图模型。`);
+        continue;
+      }
     }
     note = undefined;
     const batch = (d.actions && d.actions.length ? d.actions : [d.action]).slice(0, MAX_BATCH_ACTIONS);
@@ -512,7 +621,7 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
       const a = batch[bi];
       const subDecision: Decision = { ...d, action: a, actions: [a], irreversible: d.irreversible && bi === batch.length - 1 };
       const desc = describe(a, obs);
-      ctx.progress?.(`${bi === 0 && d.thought ? `${plain(d.thought)} → ` : ''}${desc}`, bi === 0 ? image : undefined);
+      ctx.progress?.(`[${modeLabel}] ${bi === 0 && d.thought ? `${plain(d.thought)} → ` : ''}${desc}`, bi === 0 ? image : undefined);
       if (a.type === 'done') {
         // 做完由系统判定：有"做完的标志"就在屏幕上认字核对
         if (op.doneWhen && (obs.texts?.length ?? 0) > 0 && !screenHasText(obs, op.doneWhen)) {
@@ -522,7 +631,7 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
           break;
         }
         const checked = op.doneWhen ? ((obs.texts?.length ?? 0) > 0 ? `，系统已在屏幕上看到「${op.doneWhen}」` : '（这台电脑认不了字，没能由系统核对）') : '';
-        return finish(op, `完成：${a.summary}${checked}`, image);
+        return finish(op, `完成：${a.summary}${checked}`, image, true);
       }
       if (a.type === 'fail') return finish(op, `没能完成：${a.reason}`, image);
       if (a.type === 'ask_user') {
@@ -551,6 +660,10 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
       } catch (e) {
         result = `失败：${(e as Error).message}`;
       }
+      if (!result.startsWith('失败：')) {
+        const te = toTraceEntry(op, a, obs, desc, false);
+        if (te) op.trace.push(te);
+      }
       op.history.push({ n: op.history.length + 1, thought: bi === 0 ? d.thought : '', action: desc, result: `${result}${bi === batch.length - 1 && d.expect ? `（预期：${d.expect}）` : ''}` });
       if (result.startsWith('失败：')) break;
     }
@@ -561,11 +674,18 @@ async function steps(op: Op, ctx: OpCtx, note?: string): Promise<string> {
 请如实告诉用户目前卡在哪里，不要盲目重开新的操作流程。`;
 }
 
-function finish(op: Op, text: string, image?: string) {
+function finish(op: Op, text: string, image?: string, saveTrace = false) {
   const steps = op.history.length;
+  let traceHint = '';
+  if (saveTrace && op.trace.length > 0) {
+    const traceId = `tr_${op.id}`;
+    const tr: OpTrace = { id: traceId, sessionId: op.sessionId, nodeId: op.nodeId, goal: op.goal, targetWindow: op.targetWindow, doneWhen: op.doneWhen, steps: op.trace, createdAt: Date.now() };
+    repo.saveOperatorOp(traceId, 'trace', op.sessionId, tr, tr.createdAt);
+    traceHint = `\n（操作轨迹编号 ${traceId}，如果这类操作以后还会重复做，可以调用 skill_propose 提议保存为技能，下次直接回放不消耗看图费用）`;
+  }
   ops.delete(op.id);
   repo.deleteOperatorOp(op.id);
-  return `${text}\n（共操作 ${steps} 步${image ? `，最后的截图：${image}` : ''}）`;
+  return `${text}\n（共操作 ${steps} 步${image ? `，最后的截图：${image}` : ''}）${traceHint}`;
 }
 
 export async function startTask(ctx: OpCtx, nodeId: string, goal: string, opId?: string, note?: string, doneWhen?: string, targetWindow?: string): Promise<string> {
@@ -584,6 +704,7 @@ export async function startTask(ctx: OpCtx, nodeId: string, goal: string, opId?:
       doneWhen: doneWhen?.trim() || undefined,
       history: [],
       recentKeys: [],
+      trace: [],
       shots: 0,
       updated: Date.now(),
       lastActEnd: 0,
@@ -617,6 +738,10 @@ export async function confirmStep(ctx: OpCtx, opId: string): Promise<string> {
     result = await act(op, p.decision.action, p.obs);
   } catch (e) {
     result = `失败：${(e as Error).message}`;
+  }
+  if (!result.startsWith('失败：')) {
+    const te = toTraceEntry(op, p.decision.action, p.obs, p.desc, true);
+    if (te) op.trace.push(te);
   }
   ctx.progress?.(`用户已确认，${p.desc}：${result}`);
   op.history.push({ n: op.history.length + 1, thought: p.decision.thought, action: `${p.desc}（用户已确认）`, result: `${result}${p.decision.expect ? `（预期：${p.decision.expect}）` : ''}` });

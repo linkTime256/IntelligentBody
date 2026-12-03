@@ -29,6 +29,9 @@ test('parseDecision 兼容单动作与批量 actions（最多 4 步）', () => {
   );
   assert.equal(batch.action.type, 'focus_window');
   assert.equal(batch.actions?.length, 4);
+
+  const needImg = parseDecision('{"need_image":true,"thought":"需要看图标"}');
+  assert.equal(needImg.need_image, true);
 });
 
 test('actionKey 对重复动作生成稳定签名', () => {
