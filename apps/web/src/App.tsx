@@ -15,15 +15,16 @@ import { AccountPage } from './pages/Account.tsx';
 import { SetupPage } from './pages/Setup.tsx';
 import { UsagePage } from './pages/Usage.tsx';
 import { KnowledgePage } from './pages/Knowledge.tsx';
+import { GuidePage } from './pages/Guide.tsx';
 
-type Page = 'chat' | 'memory' | 'settings' | 'connect' | 'schedules' | 'users' | 'audit' | 'account' | 'setup' | 'usage' | 'knowledge';
+type Page = 'chat' | 'memory' | 'settings' | 'connect' | 'schedules' | 'users' | 'audit' | 'account' | 'setup' | 'usage' | 'knowledge' | 'guide';
 type Route = { page: Page; id?: string };
 
 function parseHash(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('s/')) return { page: 'chat', id: h.slice(2) };
   const p = h.split('?')[0] as Page;
-  if (['memory', 'settings', 'connect', 'schedules', 'users', 'audit', 'account', 'setup', 'usage', 'knowledge'].includes(p)) return { page: p };
+  if (['memory', 'settings', 'connect', 'schedules', 'users', 'audit', 'account', 'setup', 'usage', 'knowledge', 'guide'].includes(p)) return { page: p };
   return { page: 'chat' };
 }
 
@@ -175,6 +176,7 @@ function Shell() {
           {nav('memory', '记忆', 'brain')}
           {nav('knowledge', '知识库', 'doc')}
           {nav('usage', '用量', 'doc')}
+          {nav('guide', '使用说明', 'book')}
           {admin && nav('settings', '设置', 'gear')}
         </nav>
 
@@ -239,6 +241,7 @@ function Shell() {
         {route.page === 'account' && <AccountPage />}
         {route.page === 'usage' && <UsagePage />}
         {route.page === 'knowledge' && <KnowledgePage />}
+        {route.page === 'guide' && <GuidePage />}
         {route.page === 'setup' && (admin ? <SetupPage /> : <NoAccess />)}
       </main>
     </div>
