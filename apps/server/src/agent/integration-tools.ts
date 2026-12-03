@@ -12,6 +12,7 @@ import { deleteSchedule, describeSchedule, getSchedule, listSchedules, saveSched
 import { sandbox, touch } from '../sandbox/index.ts';
 import { confirmStep, getOp, startTask } from './operator.ts';
 import { confirmWechatSend, getWechatDraft, prepareWechatMessage } from './wechat.ts';
+import { extractFields, forgetTemplates, type FieldSpec } from './extract.ts';
 import * as repo from '../store/repo.ts';
 import { SYSTEM_DANGER, type Tool, type ToolCtx } from './tools.ts';
 
@@ -361,6 +362,49 @@ function nodeTools(): Tool[] {
         const r = await runJob(n.id, 'screenshot', { window: i.window }, 60_000);
         if (r.blank) return '截到的是一片纯色（黑屏或空白），窗口没有真正显示出来，没有保存。';
         return saveToWorkspace(ctx, String(i.save_as || `screenshots/${n.name}-${Date.now()}.png`), Buffer.from(r.data ?? r.png, 'base64'));
+      },
+    },
+    {
+      name: 'desktop_extract',
+      description: `从任意 Windows 软件窗口的界面上抽取结构化字段（例如工单号、客户名称、数量、金额）。
+第一次遇到某个界面时自动学习字段位置并缓存为模板；以后再遇到同一界面直接按模板做离线 OCR 提取，基本 0 Token、极快极准。
+要从工单、ERP、财务客户端读取字段时优先用这个工具，不要用 computer_task。`,
+      input_schema: obj(
+        {
+          node: nodeParam,
+          window: str('目标软件窗口标题关键字，例如"工单"、"用友"'),
+          fields: {
+            type: 'array',
+            description: '要抽取的字段列表，每项包含 name，可选 pattern（校验正则）和 required（默认 true）',
+            items: {
+              type: 'object',
+              properties: { name: str('字段名，如"工单号"'), pattern: str('可选校验正则，如 ^WO-\\d+$'), required: { type: 'boolean' } },
+              required: ['name'],
+            },
+          },
+        },
+        ['node', 'window', 'fields'],
+      ),
+      risk: () => 'L0',
+      idempotent: true,
+      title: (i) => `从「${i.window}」抽取字段`,
+      async run(ctx, i) {
+        const n = pick(i.node);
+        if (!n.config.allow?.includes('screenshot')) throw new Error(`节点「${n.name}」需要开启「截屏」权限`);
+        const fields: FieldSpec[] = Array.isArray(i.fields) ? i.fields.map((f: any) => (typeof f === 'string' ? { name: f } : { name: String(f.name ?? ''), pattern: f.pattern, required: f.required })) : [];
+        return extractFields(ctx, n.id, String(i.window ?? ''), fields.filter((f) => f.name));
+      },
+    },
+    {
+      name: 'desktop_template_forget',
+      description: '软件界面改版导致 desktop_extract 抽取不准时，清除该软件的旧屏幕模板，下次抽取会重新学习。',
+      input_schema: obj({ window: str('软件窗口标题或应用名') }, ['window']),
+      risk: () => 'L1',
+      idempotent: true,
+      title: (i) => `清除「${i.window}」的旧屏幕模板`,
+      async run(_ctx, i) {
+        const n = forgetTemplates(String(i.window ?? ''));
+        return n > 0 ? `已清除 ${n} 个旧模板，下次抽取会自动重新学习。` : '没有找到对应的已缓存模板。';
       },
     },
     {

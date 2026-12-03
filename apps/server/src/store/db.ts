@@ -93,6 +93,18 @@ CREATE TABLE IF NOT EXISTS operator_ops (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS operator_ops_updated ON operator_ops(updated_at);
+CREATE TABLE IF NOT EXISTS screen_templates (
+  id TEXT PRIMARY KEY,
+  app_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  anchors TEXT NOT NULL,
+  fields TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  hits INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS screen_templates_app ON screen_templates(app_key);
 `);
 
 // 老数据库补列（新建的库已经有）
