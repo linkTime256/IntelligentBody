@@ -6,6 +6,7 @@ import { db, newId, now } from '../store/db.ts';
 import * as repo from '../store/repo.ts';
 import * as svc from '../services/sessions.ts';
 import { describeCron, nextRun } from './cron.ts';
+import { tickFollowups } from './followup.ts';
 
 export type Schedule = {
   id: string;
@@ -149,6 +150,7 @@ export function tick(at = new Date()) {
     const r = fire(s, false, at);
     console.log(`[schedule] ${s.name}：${r.error ?? '已触发'}`);
   }
+  tickFollowups(at);
   return due.length;
 }
 

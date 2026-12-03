@@ -9,6 +9,7 @@ import { callConnector, formatResult, httpConnectors, normalizeOps, opInputSchem
 import { describeSteps, runWeb, STEP_GUIDE, STEP_SCHEMA, webConnectors, webRisk, type WebCfg } from '../connectors/browser.ts';
 import { findNode, JOB_LABEL, listNodes, nodeOnline, runJob } from '../nodes/hub.ts';
 import { deleteSchedule, describeSchedule, getSchedule, listSchedules, saveSchedule } from '../scheduler/scheduler.ts';
+import { createFollowupPlan, getFollowupPlan, listFollowupPlans, markFollowupDone } from '../scheduler/followup.ts';
 import { sandbox, touch } from '../sandbox/index.ts';
 import { canUseResource } from '../store/permissions.ts';
 import { confirmStep, getOp, startTask, type OpTrace } from './operator.ts';
@@ -689,6 +690,79 @@ prompt 要写清楚到时候具体做什么、发给谁，因为执行时可能�
         if (!s) return '没有这个定时任务（可能已经结束了）';
         deleteSchedule(s.id);
         return `已结束「${s.name}」`;
+      },
+    },
+    {
+      name: 'followup_plan_create',
+      description: '创建结构化跟进计划（高级催办）：支持多人对象列表、逐级升级话术、超时升级主管、免打扰时段和同人每日防骚扰上限。用户在一张审批卡片上确认整个计划后生效。',
+      input_schema: obj(
+        {
+          name: str('计划名称，如"本周周报催交"'),
+          targets: strArr('跟进对象姓名列表，如 ["张磊","李明"]'),
+          channel: str('发送提醒的群名称（可选，不填则私信）'),
+          every_minutes: { type: 'number', description: '检查间隔分钟数（最少 15，默认 120）' },
+          max_rounds: { type: 'number', description: '每人最多催办轮数（默认 3）' },
+          templates: strArr('逐级话术模板数组，可用 {{target}} 表示对象姓名'),
+          escalate_to: str('超过最大轮数仍未完成时的升级对象（如主管姓名，可选）'),
+          quiet_start: { type: 'number', description: '免打扰开始小时 0-23（默认 21）' },
+          quiet_end: { type: 'number', description: '免打扰结束小时 0-23（默认 9）' },
+          daily_limit: { type: 'number', description: '同一人每天最多提醒次数（默认 2）' },
+        },
+        ['name', 'targets'],
+      ),
+      risk: () => 'L2',
+      idempotent: false,
+      title: (i) => `创建跟进计划「${i.name}」`,
+      summary: (i) =>
+        `计划：${i.name}\n对象：${(i.targets ?? []).join('、')}\n频率：每 ${i.every_minutes ?? 120} 分钟，最多 ${i.max_rounds ?? 3} 轮（免打扰 ${i.quiet_start ?? 21}:00-${i.quiet_end ?? 9}:00）${i.escalate_to ? `\n超时升级：${i.escalate_to}` : ''}`,
+      async run(ctx, i) {
+        const plan = createFollowupPlan({
+          sessionId: ctx.sessionId,
+          ownerId: repo.sessionOwner(ctx.sessionId),
+          name: String(i.name ?? ''),
+          targets: Array.isArray(i.targets) ? i.targets.map(String) : [],
+          definition: {
+            channel: i.channel ? String(i.channel) : undefined,
+            every_minutes: i.every_minutes,
+            max_rounds: i.max_rounds,
+            templates: Array.isArray(i.templates) ? i.templates.map(String) : undefined,
+            escalate_to: i.escalate_to ? String(i.escalate_to) : undefined,
+            quiet_hours: [Number(i.quiet_start ?? 21), Number(i.quiet_end ?? 9)],
+            daily_limit_per_target: i.daily_limit,
+          },
+        });
+        return `已创建跟进计划「${plan.name}」（编号 ${plan.id}），共 ${plan.targets.length} 位对象，下次检查：${plan.next_check_at ? new Date(plan.next_check_at).toLocaleString('zh-CN') : '—'}。`;
+      },
+    },
+    {
+      name: 'followup_plan_status',
+      description: '查看跟进计划的执行进度（谁已完成、谁已催几次）。',
+      input_schema: obj({ plan_id: str('可选：指定计划编号，不填列出全部') }),
+      risk: () => 'L0',
+      idempotent: true,
+      title: () => '查看跟进计划进度',
+      async run(ctx, i) {
+        const plans = i.plan_id ? [getFollowupPlan(String(i.plan_id))].filter(Boolean) : listFollowupPlans(repo.sessionOwner(ctx.sessionId));
+        if (!plans.length) return '还没有跟进计划。';
+        return plans
+          .map(
+            (p) =>
+              `【${p!.name}（${p!.id}，${p!.status}）】\n` +
+              p!.targets.map((t) => `  - ${t.target}：${t.done_at ? `已完成（${t.done_reason}）` : `已催 ${t.level}/${p!.definition.max_rounds} 次`}`).join('\n'),
+          )
+          .join('\n\n');
+      },
+    },
+    {
+      name: 'followup_mark_done',
+      description: '标记跟进计划中某位对象已完成；当全部对象都完成时自动结束计划。',
+      input_schema: obj({ plan_id: str('计划编号'), target: str('对象姓名'), reason: str('完成说明（如"已在群里提交"）') }, ['plan_id', 'target']),
+      risk: () => 'L1',
+      idempotent: true,
+      title: (i) => `标记「${i.target}」已完成跟进`,
+      async run(_ctx, i) {
+        const p = markFollowupDone(String(i.plan_id ?? ''), String(i.target ?? ''), i.reason ? String(i.reason) : '已完成');
+        return `已标记「${i.target}」为完成。计划当前状态：${p.status === 'completed' ? '全部完成，计划已自动结束' : '进行中'}。`;
       },
     },
   ];

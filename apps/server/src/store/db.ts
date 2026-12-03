@@ -162,6 +162,29 @@ CREATE TABLE IF NOT EXISTS submission_ledger (
   session_id TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS followup_plans (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  definition TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  next_check_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS followup_targets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id TEXT NOT NULL REFERENCES followup_plans(id) ON DELETE CASCADE,
+  target TEXT NOT NULL,
+  level INTEGER NOT NULL DEFAULT 0,
+  sent_today INTEGER NOT NULL DEFAULT 0,
+  sent_day TEXT,
+  last_sent_at TEXT,
+  done_at TEXT,
+  done_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS followup_targets_plan ON followup_targets(plan_id);
 `);
 
 // 老数据库补列（新建的库已经有）
