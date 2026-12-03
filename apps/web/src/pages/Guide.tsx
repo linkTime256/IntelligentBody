@@ -114,7 +114,7 @@ export function GuidePage() {
         </a>
       </header>
 
-      <div className="tabs" role="tablist" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+      <div className="tabs" role="tablist">
         {(
           [
             ['quickstart', '快速上手'],
@@ -123,23 +123,17 @@ export function GuidePage() {
             ['faq', '常见问题 FAQ'],
           ] as [Tab, string][]
         ).map(([k, label]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={tab === k ? 'btn-primary' : 'btn-ghost'}
-            onClick={() => setTab(k)}
-          >
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
             {label}
           </button>
         ))}
       </div>
 
       {tab === 'quickstart' && (
-        <div style={{ display: 'grid', gap: 14 }}>
-          <section className="card" style={{ padding: 20 }}>
-            <h2 style={{ marginTop: 0, fontSize: 17 }}>一、谁需要安装软件？</h2>
-            <ul style={{ margin: '10px 0 0', paddingLeft: 20, lineHeight: 1.8 }}>
+        <div className="guide-stack">
+          <section className="sheet">
+            <h2>一、谁需要安装软件？</h2>
+            <ul className="guide-list">
               <li>
                 <strong>纯网页办公（90% 场景）</strong>：查资料、整理表格、检索知识库、对接有 API 的系统、定时催办、收发群通知——<strong>完全零安装</strong>，打开浏览器即可使用。
               </li>
@@ -149,9 +143,9 @@ export function GuidePage() {
             </ul>
           </section>
 
-          <section className="card" style={{ padding: 20 }}>
-            <h2 style={{ marginTop: 0, fontSize: 17 }}>二、4 步完成第一个任务</h2>
-            <ol style={{ margin: '10px 0 0', paddingLeft: 20, lineHeight: 1.9 }}>
+          <section className="sheet">
+            <h2>二、4 步完成第一个任务</h2>
+            <ol className="guide-list">
               <li>
                 <strong>选好模型</strong>：{admin ? <a href="#/settings">前往「设置」</a> : '联系管理员在「设置」中'}配置好真实模型（Claude / DeepSeek / 通义千问等），或先用演示模式体验完整流程。
               </li>
@@ -170,13 +164,13 @@ export function GuidePage() {
       )}
 
       {tab === 'desktop' && (
-        <div style={{ display: 'grid', gap: 14 }}>
-          <section className="card" style={{ padding: 20 }}>
-            <h2 style={{ marginTop: 0, fontSize: 17 }}>客户端免装环境运行（推荐原生 .NET 单文件版）</h2>
-            <p className="muted" style={{ marginTop: 6 }}>
+        <div className="guide-stack">
+          <section className="sheet">
+            <h2>客户端免装环境运行（推荐原生 .NET 单文件版）</h2>
+            <p className="guide-note">
               原生桌面端 <code>ZhinengQuti.DesktopRunner.exe</code> 采用自包含单文件打包，已内置全部运行时与离线 OCR / UIA 能力，<strong>客户电脑无需安装 .NET SDK 或 Node.js</strong>，无临时 PowerShell 脚本，更易通过企业杀毒/EDR 白名单。
             </p>
-            <ol style={{ margin: '12px 0 0', paddingLeft: 20, lineHeight: 1.9 }}>
+            <ol className="guide-list">
               <li>
                 <strong>在平台创建桌面节点</strong>：管理员打开 {admin ? <a href="#/connect?tab=nodes">「连接 → 执行节点」</a> : '「连接 → 执行节点」'}，新建节点并复制生成的节点令牌（<code>zqn_xxx</code>）。
               </li>
@@ -187,21 +181,21 @@ export function GuidePage() {
                 <strong>启动连接平台</strong>：在目标电脑的 PowerShell / 终端中执行下面命令（把 <code>&lt;你的节点令牌&gt;</code> 换成刚复制的令牌）：
               </li>
             </ol>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, background: 'var(--bg-subtle, rgba(127,127,127,0.08))', padding: '10px 12px', borderRadius: 8 }}>
-              <code style={{ flex: 1, fontSize: 13, wordBreak: 'break-all' }}>{runnerCmd}</code>
-              <button className="btn-ghost" onClick={() => copy(runnerCmd, 'run')}>
+            <div className="cmd">
+              <code>{runnerCmd}</code>
+              <button className="btn-quiet sm" onClick={() => copy(runnerCmd, 'run')}>
                 <Icon name={copied === 'run' ? 'check' : 'copy'} size={15} />
                 {copied === 'run' ? '已复制' : '复制'}
               </button>
             </div>
-            <p className="muted" style={{ marginTop: 10, fontSize: 13 }}>
+            <p className="guide-note">
               也支持环境变量方式启动：设置 <code>ZQ_SERVER</code> 与 <code>ZQ_NODE_TOKEN</code> 后直接双击或运行 exe。连接成功后，左侧导航栏会亮起绿色「电脑已连上」。
             </p>
           </section>
 
-          <section className="card" style={{ padding: 20 }}>
-            <h2 style={{ marginTop: 0, fontSize: 17 }}>使用桌面端时的 3 个注意点</h2>
-            <ul style={{ margin: '10px 0 0', paddingLeft: 20, lineHeight: 1.8 }}>
+          <section className="sheet">
+            <h2>使用桌面端时的 3 个注意点</h2>
+            <ul className="guide-list">
               <li>
                 <strong>保持桌面已解锁</strong>：截屏、UI 控件识别和离线 OCR 需要在已解锁的交互式桌面下运行；锁屏或断开远程桌面时无法截屏。
               </li>
@@ -217,18 +211,18 @@ export function GuidePage() {
       )}
 
       {tab === 'features' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+        <div className="guide-grid">
           {FEATURES.map((f) => (
-            <article key={f.title} className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <strong style={{ fontSize: 15 }}>{f.title}</strong>
-                <span className="pill" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{f.tag}</span>
+            <article key={f.title} className="guide-card">
+              <div className="guide-card-head">
+                <strong>{f.title}</strong>
+                <span className="tag">{f.tag}</span>
               </div>
-              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65 }}>{f.summary}</p>
-              <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55 }}>{f.example}</p>
+              <p>{f.summary}</p>
+              <p className="guide-example">{f.example}</p>
               {f.href && (!f.adminOnly || admin) && (
-                <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                  <a href={f.href} style={{ fontSize: 13 }}>
+                <div className="guide-card-foot">
+                  <a className="guide-link" href={f.href}>
                     立即体验 →
                   </a>
                 </div>
@@ -239,11 +233,11 @@ export function GuidePage() {
       )}
 
       {tab === 'faq' && (
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div className="guide-stack">
           {FAQS.map((item) => (
-            <section key={item.q} className="card" style={{ padding: 18 }}>
-              <strong style={{ display: 'block', marginBottom: 6, fontSize: 15 }}>{item.q}</strong>
-              <p className="muted" style={{ margin: 0, lineHeight: 1.7, fontSize: 13.5 }}>{item.a}</p>
+            <section key={item.q} className="sheet">
+              <h2>{item.q}</h2>
+              <p className="guide-note">{item.a}</p>
             </section>
           ))}
         </div>

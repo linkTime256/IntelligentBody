@@ -39,6 +39,7 @@ const paths: Record<string, string> = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   memory: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 3M17 3h4v4',
   book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5zM4 18.5A2.5 2.5 0 0 1 6.5 16H20',
+  chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof paths | string; size?: number; className?: string }) {

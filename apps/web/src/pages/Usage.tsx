@@ -63,7 +63,7 @@ export function UsagePage() {
             </dl>
             {admin && (
               <div className="inline-form" style={{ marginTop: 12 }}>
-                <input value={quota} onChange={(e) => setQuota(e.target.value)} placeholder="单人每月 Token 上限，如 500000（留空不限）" aria-label="单人月度配额" />
+                <input value={quota} onChange={(e) => setQuota(e.target.value)} placeholder="每月上限，如 500000（留空或 0 不限）" aria-label="单人月度配额" />
                 <button className="btn-quiet" onClick={saveQuota}>
                   保存配额
                 </button>
@@ -80,9 +80,9 @@ export function UsagePage() {
                   <thead>
                     <tr>
                       <th>成员</th>
-                      <th>调用次数</th>
-                      <th>总 Token</th>
-                      <th>参考费用</th>
+                      <th className="num">调用次数</th>
+                      <th className="num">总 Token</th>
+                      <th className="num">参考费用</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -111,9 +111,9 @@ export function UsagePage() {
                     <tr>
                       <th>模型</th>
                       <th>用途</th>
-                      <th>调用次数</th>
-                      <th>输入 / 输出 Token</th>
-                      <th>参考费用</th>
+                      <th className="num">调用次数</th>
+                      <th className="num">输入 / 输出 Token</th>
+                      <th className="num">参考费用</th>
                     </tr>
                   </thead>
                   <tbody>

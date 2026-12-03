@@ -174,8 +174,8 @@ function Shell() {
           {admin && nav('connect', '连接', 'plug')}
           {nav('schedules', '定时', 'clock')}
           {nav('memory', '记忆', 'brain')}
-          {nav('knowledge', '知识库', 'doc')}
-          {nav('usage', '用量', 'doc')}
+          {nav('knowledge', '知识库', 'file')}
+          {nav('usage', '用量', 'chart')}
           {nav('guide', '使用说明', 'book')}
           {admin && nav('settings', '设置', 'gear')}
         </nav>
