@@ -58,7 +58,17 @@ internal sealed class ScreenService
                 try { printed = Win32Native.PrintWindow(targetHwnd, hdc, 2); }
                 finally { g.ReleaseHdc(hdc); }
             }
-            if (!printed) g.CopyFromScreen(rect.Left, rect.Top, 0, 0, bmp.Size);
+            if (!printed)
+            {
+                try
+                {
+                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, bmp.Size);
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    throw new InvalidOperationException($"无法截取屏幕（当前可能处于锁屏、远程桌面已断开或非交互式会话）：{ex.Message}", ex);
+                }
+            }
         }
 
         var blank = IsBlank(bmp);

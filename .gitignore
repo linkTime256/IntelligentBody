@@ -1,6 +1,8 @@
 node_modules/
 data/
 apps/web/dist/
+agents/desktop-runner/bin/
+agents/desktop-runner/obj/
 .env
 *.log
 _to_delete

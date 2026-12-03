@@ -54,9 +54,9 @@ internal static class Program
                     Console.Error.WriteLine("节点令牌无效，请在平台重新复制启动参数");
                     Environment.Exit(1);
                 }
-                backoffMs = 1000;
-                if ((int)res.StatusCode == 204) continue;
+                if ((int)res.StatusCode == 204) { backoffMs = 1000; continue; }
                 res.EnsureSuccessStatusCode();
+                backoffMs = 1000;
 
                 using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
                 var root = doc.RootElement;

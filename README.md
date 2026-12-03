@@ -41,7 +41,52 @@ npm run dev
 
 修改前端代码会自动重新打包，修改后端代码会自动重启。浏览器刷新即可看到变化。
 
-## 已实现的功能（第一版）
+## 原生 Windows 桌面执行节点（.NET 8 + FlaUI）
+
+除基于 Node.js 的 `agents/desktop-node/` 外，项目还提供零临时脚本、零动态编译的原生 Windows 桌面端 `agents/desktop-runner/`，直接复用 `/api/node-agent/poll` 与 `/api/node-agent/result` 协议，适用于对杀毒软件/EDR 白名单和冷启动速度有要求的客户环境。
+
+**1. 安装 .NET 8 SDK（Windows）**
+
+```powershell
+winget install --id Microsoft.DotNet.SDK.8 --exact --accept-package-agreements --accept-source-agreements
+```
+
+安装完成后重启终端确认版本：
+
+```powershell
+dotnet --version
+```
+
+**2. 还原依赖并打包单文件 `.exe`**
+
+如果首次使用 `dotnet` 且系统尚未配置 NuGet 源，先执行一次添加官方源（或在 `restore` 时加 `--source https://api.nuget.org/v3/index.json`）：
+
+```powershell
+dotnet nuget add source https://api.nuget.org/v3/index.json -n nuget.org
+cd agents\desktop-runner
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+打包产物位于：`agents\desktop-runner\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\ZhinengQuti.DesktopRunner.exe`（目标电脑无需再安装 .NET 运行时）。
+
+**3. 启动运行**
+
+在网页端「连接 → 执行节点」创建桌面节点并获取令牌（`zqn_xxx`）后运行：
+
+```powershell
+.\agents\desktop-runner\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\ZhinengQuti.DesktopRunner.exe `
+  --server http://127.0.0.1:8787 `
+  --token zqn_xxx `
+  --allow http,ui,file,screenshot
+```
+
+也支持通过环境变量 `ZQ_SERVER`、`ZQ_NODE_TOKEN` 传参。详见 [agents/desktop-runner/README.md](agents/desktop-runner/README.md)。
+
+> **运行提示**：
+> - 截屏与 WinRT 离线 OCR 需要在**已解锁的 Windows 交互式桌面会话**中运行（锁屏或断开远程桌面时无法截取屏幕）；
+> - 如果本机开启了全局 HTTP 代理且连接 `127.0.0.1` 本地平台，请先设置 `$env:NO_PROXY="127.0.0.1,localhost"`。
+
+## 已实现的功能
 
 - **任务在云端持续运行**：每条消息生成一个后台任务，关掉页面、断网、换设备都不影响；重新打开会自动补上错过的进度。
 - **事件溯源与崩溃恢复**：每一步先写事件日志；服务意外退出后，任务会从中断处接着跑。
@@ -49,18 +94,17 @@ npm run dev
 - **工作日志**：Agent 做的每一步都用一句人话展示，点击可以展开详情。
 - **审批**：高风险操作（对外发消息、有破坏性的命令）自动暂停，等你点"同意"才继续；拒绝后任务会询问怎么调整。
 - **任务清单**：右侧面板实时显示进度和交付的文件。
-- **持久化记忆**：说"记住：……"它就会记下，在「记忆」页可以查看、修改、删除，也可以一键关闭。
+- **持久化记忆与后台蒸馏**：说"记住：……"立即保存，任务结束后还会自动从用户消息中提炼新偏好并过滤敏感信息；在「记忆」页可查看、修改、删除或关闭。
+- **组织知识库**：支持文档分块、中英文混合检索、按权限隔离与 `knowledge_search` 工具调用，前端「知识库」页统一管理。
 - **审计日志**：每次工具调用和审批都有记录（`GET /api/audit`）。
-- **模型可切换**：演示模式、Claude、任意 OpenAI 兼容接口。
+- **模型可切换与用量配额**：演示模式、Claude、任意 OpenAI 兼容接口；支持 Token 用量统计、费用估算、成员月度配额熔断与前端「用量」看板。
 - **沙箱安全**：环境变量白名单（命令看不到密钥）、禁止访问内网与云元数据、出口域名白名单代理与上网记录、超时结束进程树、工作区配额、快照与恢复、交付文件独立保存；Docker 模式加固（普通用户、去掉全部权限、只读根目录、资源上限、无外网内部网络）、空闲休眠自动唤醒、可切换 gVisor / Kata；远程沙箱驱动 + 沙箱代理程序。详见 [docs/05-沙箱安全说明.md](docs/05-沙箱安全说明.md)。
-- **真模型**：Claude（支持中转地址）和 OpenAI 兼容接口（DeepSeek、通义千问、Kimi、智谱等），设置页一键测试连接，失败自动重试。
-- **消息渠道**：企业微信 / 钉钉 / 飞书群机器人，真实发送、加签、@人；可设"免确认"供定时任务使用。
-- **IM 入口**：在企业微信 / 钉钉 / 飞书里直接派任务、收结果、处理确认（飞书卡片按钮，其他回复"同意"）。
-- **业务系统**：有接口的系统（认证自动注入、OpenAPI 导入、上传下载、风险分级）；只能网页操作的系统（浏览器自动登录、填表、读表格）。
-- **执行节点**：装在内网电脑或 Windows 电脑上，代发内网请求、操作桌面软件、传文件、截屏。
-- **定时任务与自动催办**：到点自动做事；催办会先检查是否已完成，完成就自动结束。
-- **凭证保险库**：所有凭证加密存储，AI 看不到明文。
-- **账号与权限**：管理员 / 成员，任务和记忆按人隔离；成员管理、操作记录、修改密码、桌面通知。
+- **消息渠道与 IM 入口**：企业微信 / 钉钉 / 飞书群机器人与企业应用，支持直接派任务、收结果、卡片审批。
+- **业务系统与桌面智能操作**：支持 API / OpenAPI 对接、网页自动化（含本地浏览器 CDP DOM 通道）、Windows 桌面视觉/UIA/WinRT 离线 OCR、屏幕模板缓存、多行表格 0-Token 聚类抽取、提交去重账本以及技能录制/回放与单步视觉自愈。
+- **执行节点**：提供 Node.js 版（`agents/desktop-node/`）与原生 `.NET 8 + FlaUI` 单文件版（`agents/desktop-runner/`），代发内网请求、操作桌面软件、传文件、截屏。
+- **定时任务与结构化催办**：到点自动做事；催办支持多对象、升级模板、主管升级、免打扰时段与每日防骚扰上限，完成后自动结束。
+- **凭证保险库**：所有凭证及模型 API Key 均加密存储，AI 看不到明文。
+- **账号与细粒度资源权限**：管理员 / 成员角色，任务与记忆按人隔离；连接器、机器人、桌面节点与技能均支持按 `all` / `admin` / 指定成员列表控制可见与调用权限。
 - **附件**：对话里上传文件（按钮、拖拽、粘贴），任务重命名、删除、搜索。
 - **私有化部署**：Dockerfile + docker-compose 一键部署。
 - 详见 [docs/06-对接功能说明.md](docs/06-对接功能说明.md)、[docs/07-账号权限与部署.md](docs/07-账号权限与部署.md)。
@@ -96,7 +140,8 @@ apps/
   web/src/             前端（React）
 packages/contracts/    前后端共享的类型定义
 agents/
-  desktop-node/        执行节点程序（装在内网电脑 / Windows 电脑上）
+  desktop-node/        执行节点程序（Node.js 版，装在内网电脑 / Windows 电脑上）
+  desktop-runner/      原生 Windows 桌面执行节点（.NET 8 + FlaUI，单文件免运行时）
   egress-proxy/        出口代理（域名白名单、防内网），Docker 模式下作为 zq-egress 容器运行
   sandbox-agent/       沙箱代理程序，部署在微虚拟机 / 独立虚拟机里，供远程驱动调用
 scripts/               构建与开发脚本；scripts/tests 为沙箱安全测试
