@@ -7,6 +7,7 @@ import * as repo from '../store/repo.ts';
 import { createModel, ModelError } from './models.ts';
 import { buildSystemPrompt } from './prompt.ts';
 import { resetRunVisionSteps } from './operator.ts';
+import { distillMemoryAsync } from './memory-distill.ts';
 import { allTools, findTool, needsApproval, grantKey } from './tools.ts';
 import { checkMonthlyQuota, recordUsage } from '../store/usage.ts';
 
@@ -240,6 +241,7 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
       appendEvent(sid, run.id, 'message.assistant', { content: result.content });
       if (!result.content.some((b) => b.type === 'tool_use')) {
         repo.setRunStatus(run.id, 'completed');
+        void distillMemoryAsync(sid, run.id).catch(() => {});
         return;
       }
     }
