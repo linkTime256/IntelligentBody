@@ -105,6 +105,24 @@ CREATE TABLE IF NOT EXISTS screen_templates (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS screen_templates_app ON screen_templates(app_key);
+CREATE TABLE IF NOT EXISTS skills (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  target TEXT NOT NULL,
+  params TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  done_when TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  runs INTEGER NOT NULL DEFAULT 0,
+  fails INTEGER NOT NULL DEFAULT 0,
+  heals INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `);
 
 // 老数据库补列（新建的库已经有）

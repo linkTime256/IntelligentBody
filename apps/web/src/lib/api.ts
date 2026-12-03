@@ -84,6 +84,9 @@ export const api = {
   sessionSandbox: (id: string) => req<SessionSandbox>('GET', `/api/sessions/${id}/sandbox`),
   snapshot: (id: string) => req<{ name: string }>('POST', `/api/sessions/${id}/snapshots`),
   restore: (id: string, name: string) => req('POST', `/api/sessions/${id}/snapshots/restore`, { name }),
+  skills: () => req<SkillView[]>('GET', '/api/skills'),
+  setSkillEnabled: (id: string, enabled: boolean) => req<SkillView>('PUT', `/api/skills/${id}`, { enabled }),
+  deleteSkill: (id: string) => req('DELETE', `/api/skills/${id}`),
 };
 
 export type SandboxStatus = {
@@ -166,3 +169,20 @@ export type ScheduleView = {
 
 export type UserView = { id: string; username: string; display_name: string; role: 'admin' | 'member'; disabled: boolean; created_at: string; last_login_at: string | null };
 export type AuditRow = { id: number; session_id: string; run_id: string; tool: string; input: string; decision: string; ok: number | null; ms: number | null; created_at: string; actor: string | null; session_title: string | null; owner_name: string | null };
+export type SkillView = {
+  id: string;
+  name: string;
+  description: string;
+  kind: 'desktop' | 'web';
+  target: string;
+  params: { name: string; sample: string }[];
+  steps: Record<string, any>[];
+  done_when: string | null;
+  version: number;
+  enabled: boolean;
+  runs: number;
+  fails: number;
+  heals: number;
+  created_at: string;
+  updated_at: string;
+};

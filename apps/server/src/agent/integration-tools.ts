@@ -10,9 +10,10 @@ import { describeSteps, runWeb, STEP_GUIDE, STEP_SCHEMA, webConnectors, webRisk,
 import { findNode, JOB_LABEL, listNodes, nodeOnline, runJob } from '../nodes/hub.ts';
 import { deleteSchedule, describeSchedule, getSchedule, listSchedules, saveSchedule } from '../scheduler/scheduler.ts';
 import { sandbox, touch } from '../sandbox/index.ts';
-import { confirmStep, getOp, startTask } from './operator.ts';
+import { confirmStep, getOp, startTask, type OpTrace } from './operator.ts';
 import { confirmWechatSend, getWechatDraft, prepareWechatMessage } from './wechat.ts';
 import { extractFields, forgetTemplates, type FieldSpec } from './extract.ts';
+import { buildSkillFromTrace, buildSkillFromWeb, describeSkillSteps, findSkillByName, listSkills, runSkill, saveSkill, skillRisk, type SkillParam } from './skills.ts';
 import * as repo from '../store/repo.ts';
 import { SYSTEM_DANGER, type Tool, type ToolCtx } from './tools.ts';
 
@@ -670,6 +671,125 @@ prompt 要写清楚到时候具体做什么、发给谁，因为执行时可能�
   ];
 }
 
+// ---------- 技能固化与回放 ----------
+function skillTools(): Tool[] {
+  const enabled = listSkills(true);
+  const nodes = listNodes().filter((n) => n.enabled);
+  const out: Tool[] = [
+    {
+      name: 'skill_propose',
+      description: `把刚刚成功完成的一次桌面操作（computer_task 返回的 trace_id）或网页操作（web_operate）固化成可复用的参数化技能。
+保存前系统会请用户确认步骤和参数；保存后下次同类任务直接调用 skill_run 回放，不再消耗看图费用。`,
+      input_schema: obj(
+        {
+          source: { type: 'string', enum: ['desktop', 'web'], description: '技能来源：desktop 或 web' },
+          trace_id: str('桌面技能必填：computer_task 成功返回的操作轨迹编号（tr_...）'),
+          system: str('网页技能必填：已配置的网页系统名称'),
+          name: str('技能名称，简短好记，如"工单录入ERP"'),
+          description: str('一句话说明适用场景'),
+          params: {
+            type: 'array',
+            description: '每次执行会变的参数列表，sample 是本次操作里实际填过的值，系统会自动替换成 {{参数名}}',
+            items: {
+              type: 'object',
+              properties: { name: str('参数名，如 customer'), sample: str('本次实际用过的值，如 华东一中') },
+              required: ['name', 'sample'],
+            },
+          },
+          done_when: str('可选：执行完成后屏幕上应出现的核对文字（可用 {{参数名}}）'),
+        },
+        ['source', 'name', 'description'],
+      ),
+      risk: () => 'L2',
+      idempotent: false,
+      title: (i) => `保存技能「${i.name}」`,
+      summary: (i) => {
+        const ps: SkillParam[] = Array.isArray(i.params) ? i.params : [];
+        return `技能名称：${i.name}\n类型：${i.source === 'desktop' ? '桌面技能' : '网页技能'}\n适用场景：${i.description}\n参数：${ps.map((p) => `${p.name}（示例：${p.sample}）`).join('、') || '无'}\n\n保存后，以后同类任务可以直接按固定步骤回放，大幅减少 Token 消耗。`;
+      },
+      async run(ctx, i) {
+        const params: SkillParam[] = Array.isArray(i.params)
+          ? i.params.map((p: any) => ({ name: String(p.name ?? '').trim(), sample: String(p.sample ?? '') })).filter((p: SkillParam) => p.name)
+          : [];
+        if (i.source === 'desktop') {
+          const tr = repo.loadOperatorOp<OpTrace>(String(i.trace_id ?? ''), 'trace');
+          if (!tr) throw new Error('找不到对应的操作轨迹（可能已过期），请先用 computer_task 成功完成一次后再保存');
+          const steps = buildSkillFromTrace(tr, params);
+          if (!steps.length) throw new Error('操作轨迹里没有可固化的步骤');
+          const sk = saveSkill({
+            name: String(i.name),
+            description: String(i.description),
+            kind: 'desktop',
+            target: tr.targetWindow || '',
+            params,
+            steps,
+            done_when: i.done_when ? String(i.done_when) : tr.doneWhen,
+            created_by: repo.sessionOwner(ctx.sessionId),
+          });
+          return `已保存桌面技能「${sk.name}」（v${sk.version}，共 ${sk.steps.length} 步）。以后同类任务可直接调用 skill_run 回放。\n步骤：\n${describeSkillSteps(sk)}`;
+        }
+        const sys = String(i.system ?? '').trim();
+        if (!sys) throw new Error('网页技能需要指定 system（网页系统名称）');
+        const steps = buildSkillFromWeb(ctx.sessionId, sys, params);
+        if (!steps.length) throw new Error(`本会话里还没有对「${sys}」成功执行过的 web_operate 步骤`);
+        const sk = saveSkill({
+          name: String(i.name),
+          description: String(i.description),
+          kind: 'web',
+          target: sys,
+          params,
+          steps,
+          done_when: i.done_when ? String(i.done_when) : null,
+          created_by: repo.sessionOwner(ctx.sessionId),
+        });
+        return `已保存网页技能「${sk.name}」（v${sk.version}，共 ${sk.steps.length} 步）。以后同类任务可直接调用 skill_run 回放。\n步骤：\n${describeSkillSteps(sk)}`;
+      },
+    },
+  ];
+  if (enabled.length) {
+    const listing = enabled
+      .map((s) => `- 「${s.name}」（${s.kind === 'desktop' ? '桌面' : '网页'} · ${s.target || '通用'}）：${s.description}${s.params.length ? `；参数：${s.params.map((p) => p.name).join('、')}` : ''}`)
+      .join('\n');
+    out.push({
+      name: 'skill_run',
+      description: `回放已固化的技能（不消耗看图模型，快且稳定）。遇到与下列技能匹配的任务时，优先调用它，不要再用 computer_task 从头摸索。\n可用技能：\n${listing}`,
+      input_schema: obj(
+        {
+          skill: str(`技能名称：${enabled.map((s) => s.name).join('、')}`),
+          params: { type: 'object', description: '参数值对象，例如 {"customer":"华东一中","qty":"100"}' },
+          node: str(nodes.length ? `执行节点名称（桌面技能需要，默认第一个在线节点）：${nodes.map((n) => n.name).join('、')}` : '执行节点名称'),
+        },
+        ['skill'],
+      ),
+      risk: (i) => {
+        const sk = findSkillByName(String(i.skill ?? ''));
+        return sk ? skillRisk(sk) : 'L2';
+      },
+      idempotent: false,
+      title: (i) => `执行技能「${i.skill}」`,
+      summary: (i) => {
+        const sk = findSkillByName(String(i.skill ?? ''));
+        if (!sk) return `技能：${i.skill}`;
+        const vals = Object.fromEntries(Object.entries(i.params ?? {}).map(([k, v]) => [k, String(v ?? '')]));
+        return `技能：${sk.name}（v${sk.version}）\n参数：${Object.entries(vals).map(([k, v]) => `${k}=${v}`).join('，') || '无'}\n步骤：\n${describeSkillSteps(sk, vals)}`;
+      },
+      async run(ctx, i) {
+        const sk = findSkillByName(String(i.skill ?? ''));
+        if (!sk) throw new Error(`没有找到已启用的技能「${i.skill}」`);
+        const vals = Object.fromEntries(Object.entries(i.params ?? {}).map(([k, v]) => [k, String(v ?? '')]));
+        let nodeId: string | undefined;
+        if (sk.kind === 'desktop') {
+          const n = i.node ? findNode(String(i.node)) : nodes.find((x) => nodeOnline(x.id)) ?? nodes[0];
+          if (!n) throw new Error('没有可用的执行节点，请先在「连接 → 电脑」连上电脑');
+          nodeId = n.id;
+        }
+        return runSkill(ctx, sk, vals, nodeId);
+      },
+    });
+  }
+  return out;
+}
+
 // 每一类单独生成：某一类配置有问题时只跳过那一类，不影响任务运行
 export function integrationTools(): Tool[] {
   const out: Tool[] = [];
@@ -678,6 +798,7 @@ export function integrationTools(): Tool[] {
     ['业务系统接口', connectorTools],
     ['网页系统', webTools],
     ['执行节点', nodeTools],
+    ['技能', skillTools],
     ['定时任务', scheduleTools],
   ] as [string, () => Tool[]][]) {
     try {
@@ -696,11 +817,13 @@ export function capabilitySummary(): string {
   const http = httpConnectors();
   const web = webConnectors();
   const nodes = listNodes().filter((n) => n.enabled);
+  const skills = listSkills(true);
   const lines = [
     bots.length ? `- 消息群：${bots.map((b) => b.name).join('、')}（notify_send）` : '- 还没有配置消息群；需要发消息时告诉用户到「连接」页添加群机器人',
     http.length ? `- 业务系统（接口）：${http.map((c) => c.name).join('、')}（connector_call / connector_upload）` : '',
     web.length ? `- 业务系统（网页）：${web.map((c) => c.name).join('、')}（web_operate）` : '',
-    nodes.length ? `- 执行节点：${nodes.map((n) => `${n.name}${nodeOnline(n.id) ? '' : '（离线）'}`).join('、')}（desktop_*）` : '',
+    nodes.length ? `- 执行节点：${nodes.map((n) => `${n.name}${nodeOnline(n.id) ? '' : '（离线）'}`).join('、')}（desktop_extract / wechat_prepare / computer_task）` : '',
+    skills.length ? `- 已固化技能（优先用 skill_run 回放，0 视觉费用）：${skills.map((s) => `「${s.name}」（${s.description}）`).join('；')}` : '',
     '- 定时任务与催办：schedule_create / schedule_list / schedule_cancel',
   ];
   return lines.filter(Boolean).join('\n');

@@ -96,6 +96,7 @@ const OPEN = [/^\/api\/health$/, /^\/api\/auth\//, /^\/api\/im\/[^/]+\/callback$
 const ADMIN = [
   /^\/api\/integrations/,
   /^\/api\/nodes/,
+  /^\/api\/skills/,
   /^\/api\/users/,
   /^\/api\/audit/,
   /^\/api\/im\/bindings/,

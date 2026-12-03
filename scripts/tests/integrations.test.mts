@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'zq-int-'));
-Object.assign(process.env, { DATA_DIR: DATA, PORT: '38877', MODEL_PROVIDER: 'demo', SANDBOX_NETWORK: 'none', SANDBOX_PROXY_PORT: '38977', PUBLIC_URL: 'https://agent.example.com' });
+Object.assign(process.env, { DATA_DIR: DATA, PORT: '38877', MODEL_PROVIDER: 'demo', SANDBOX_NETWORK: 'none', SANDBOX_PROXY_PORT: '38977', PUBLIC_URL: 'https://agent.example.com', OPERATOR_TEXT_FIRST: '0' });
 const BASE = 'http://127.0.0.1:38877';
 let fail = 0;
 const ok = (n: string, c: boolean, d = '') => {
@@ -166,7 +166,8 @@ const api = async (method: string, url: string, body?: unknown, raw = false) => 
   }
 };
 const events = async (sid: string) => (await (await realFetch(`${BASE}/api/sessions/${sid}/events?since=0`, { headers: cookie ? { cookie } : {} })).json()) as any[];
-const toolCtx = (sid: string) => ({ sessionId: sid, runId: 'test', signal: new AbortController().signal });
+let testRunSeq = 0;
+const toolCtx = (sid: string) => ({ sessionId: sid, runId: `test_${++testRunSeq}`, signal: new AbortController().signal });
 
 // ===================================================================
 section('群机器人：签名与消息格式');

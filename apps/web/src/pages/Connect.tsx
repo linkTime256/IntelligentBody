@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type ContactView, type IntegrationView, type NodeView, type UserView } from '../lib/api.ts';
+import { api, type ContactView, type IntegrationView, type NodeView, type SkillView, type UserView } from '../lib/api.ts';
 import { Icon } from '../components/Icon.tsx';
 
 // ---------- 表单字段定义：每个字段都告诉用户去哪里找 ----------
@@ -836,12 +836,69 @@ function ContactRow({ c, cols, users, onSave, onDelete }: { c: ContactView; cols
   );
 }
 
+// ---------- 技能管理 ----------
+function Skills({ list, reload }: { list: SkillView[]; reload: () => void }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  return (
+    <>
+      <p className="muted section-intro">AI 成功探索完一个桌面或网页操作后，可以把它保存为参数化技能；之后同类任务直接按步骤回放，不调用看图模型，快且省费用。</p>
+      {list.length === 0 ? (
+        <p className="muted empty-line">还没有已保存的技能。让 AI 完成一次桌面或网页任务后，可以对它说“把刚才的流程保存成技能”。</p>
+      ) : (
+        <ul className="irows">
+          {list.map((s) => (
+            <li key={s.id} className={`irow ${s.enabled ? '' : 'off'}`}>
+              <div className="irow-main">
+                <div className="irow-title">
+                  <strong>{s.name}</strong>
+                  <span className="tag">{s.kind === 'desktop' ? '桌面技能' : '网页技能'}</span>
+                  {s.target && <span className="tag">{s.target}</span>}
+                  <span className="tag">v{s.version}</span>
+                  {!s.enabled && <span className="tag">已停用</span>}
+                </div>
+                <small className="muted">{s.description}</small>
+                <small className="muted">
+                  共 {s.steps.length} 步
+                  {s.params.length ? ` · 参数：${s.params.map((p) => p.name).join('、')}` : ''} · 运行 {s.runs} 次 · 失败 {s.fails} 次 · 自愈 {s.heals} 次
+                </small>
+                {openId === s.id && (
+                  <ol className="ifm-steps" style={{ marginTop: 8 }}>
+                    {s.steps.map((st, idx) => (
+                      <li key={idx}>
+                        {s.kind === 'desktop'
+                          ? `${st.desc || st.act}${st.irreversible ? '（不可撤销）' : ''}`
+                          : `${st.do} ${st.label || st.text || st.selector || st.url || ''} ${st.value ? `= ${st.value}` : ''}`.trim()}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+              <div className="irow-actions">
+                <button className="btn-quiet sm" onClick={() => setOpenId(openId === s.id ? null : s.id)}>
+                  {openId === s.id ? '收起步骤' : '查看步骤'}
+                </button>
+                <button className="link" onClick={async () => (await api.setSkillEnabled(s.id, !s.enabled), reload())}>
+                  {s.enabled ? '停用' : '启用'}
+                </button>
+                <button className="link" onClick={async () => confirm(`删除技能「${s.name}」？`) && (await api.deleteSkill(s.id), reload())}>
+                  删除
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 // ---------- 页面 ----------
 const TABS = [
   ['channels', '发通知的群', 'bell'],
   ['apps', '在聊天软件里用', 'chat'],
   ['systems', '业务系统', 'globe'],
   ['nodes', '电脑', 'monitor'],
+  ['skills', '技能', 'play'],
   ['contacts', '通讯录', 'users'],
 ] as const;
 
@@ -849,9 +906,11 @@ export function ConnectPage() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(() => (new URLSearchParams(location.hash.split('?')[1] ?? '').get('tab') as any) || (sessionStorage.getItem('zq-connect-tab') as any) || 'channels');
   const [items, setItems] = useState<IntegrationView[]>([]);
   const [nodes, setNodes] = useState<NodeView[]>([]);
+  const [skills, setSkills] = useState<SkillView[]>([]);
   const reload = () => {
     api.integrations().then(setItems);
     api.nodes().then(setNodes);
+    api.skills().then(setSkills).catch(() => {});
   };
   useEffect(reload, []);
   useEffect(() => {
@@ -882,6 +941,7 @@ export function ConnectPage() {
             {k === 'apps' && count('app.') > 0 && <span className="count">{count('app.')}</span>}
             {k === 'systems' && count('conn.') > 0 && <span className="count">{count('conn.')}</span>}
             {k === 'nodes' && nodes.length > 0 && <span className="count">{nodes.length}</span>}
+            {k === 'skills' && skills.length > 0 && <span className="count">{skills.length}</span>}
           </button>
         ))}
       </nav>
@@ -892,11 +952,12 @@ export function ConnectPage() {
           <>
             <Section kinds={SYSTEMS} items={items.filter((i) => i.type.startsWith('conn.'))} nodes={nodes} reload={reload} empty="还没有接入业务系统。" />
             <p className="muted hint-line">
-              网页系统需要服务器装浏览器组件：在项目目录运行 <code>npm i playwright</code> 和 <code>npx playwright install chromium</code>。Windows 服务器也可以直接用已安装的 Edge。
+              网页系统支持在平台服务器（需装 Playwright）或已连接的电脑浏览器（复用登录态，无需接入内网）中打开。
             </p>
           </>
         )}
         {tab === 'nodes' && <Nodes nodes={nodes} reload={reload} />}
+        {tab === 'skills' && <Skills list={skills} reload={reload} />}
         {tab === 'contacts' && <Contacts />}
       </div>
     </div>

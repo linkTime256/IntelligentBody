@@ -14,6 +14,7 @@ import { runWeb, type WebCfg } from './connectors/browser.ts';
 import { authNode, complete, createNode, JOB_LABEL, nodeOnline, poll, recentJobs, rotateToken, runJob, type NodeCfg } from './nodes/hub.ts';
 import { enableLocal, isLocal, localStatus, NODE_SCRIPT, serverAddress, shellLauncher, startCommand, startLocal, stopLocal, windowsLauncher } from './nodes/launcher.ts';
 import { deleteSchedule, describeSchedule, fire, getSchedule, listSchedules, saveSchedule, setEnabled } from './scheduler/scheduler.ts';
+import { deleteSkill, listSkills, setSkillEnabled } from './agent/skills.ts';
 import {
   deleteContact,
   deleteIntegration,
@@ -401,3 +402,18 @@ router.del('/api/schedules/:id', ({ req, params }) => {
 });
 
 export const integrationTypeLabels = { ...BOT_LABEL, 'app.wecom': '企业微信应用', 'app.dingtalk': '钉钉应用', 'app.feishu': '飞书应用', 'conn.http': '接口系统', 'conn.web': '网页系统' };
+
+// ---------- 技能管理（管理员） ----------
+router.get('/api/skills', () => listSkills(false));
+router.put('/api/skills/:id', async ({ params, body }) => {
+  const b = await body();
+  try {
+    return setSkillEnabled(params.id, !!b.enabled);
+  } catch (e) {
+    throw new HttpError(404, (e as Error).message);
+  }
+});
+router.del('/api/skills/:id', ({ params }) => {
+  deleteSkill(params.id);
+  return { ok: true };
+});
