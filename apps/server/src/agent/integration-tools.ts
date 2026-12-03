@@ -10,6 +10,7 @@ import { describeSteps, runWeb, STEP_GUIDE, STEP_SCHEMA, webConnectors, webRisk,
 import { findNode, JOB_LABEL, listNodes, nodeOnline, runJob } from '../nodes/hub.ts';
 import { deleteSchedule, describeSchedule, getSchedule, listSchedules, saveSchedule } from '../scheduler/scheduler.ts';
 import { sandbox, touch } from '../sandbox/index.ts';
+import { canUseResource } from '../store/permissions.ts';
 import { confirmStep, getOp, startTask, type OpTrace } from './operator.ts';
 import { confirmWechatSend, getWechatDraft, prepareWechatMessage } from './wechat.ts';
 import { extractFields, forgetTemplates, type FieldSpec } from './extract.ts';
@@ -34,9 +35,9 @@ async function saveToWorkspace(ctx: ToolCtx, p: string, data: Buffer) {
 }
 
 // ---------- 发消息 ----------
-function notifyTool(): Tool {
-  const bots = listBots().filter((b) => b.enabled);
-  const apps = listIntegrations('app.').filter((a) => a.enabled);
+function notifyTool(userId?: string): Tool {
+  const bots = listBots().filter((b) => b.enabled && canUseResource(userId, b.config.access));
+  const apps = listIntegrations('app.').filter((a) => a.enabled && canUseResource(userId, a.config.access));
   const contacts = listContacts();
   const channelList = bots.map((b) => `「${b.name}」（${BOT_LABEL[b.type]}${b.config.auto_send ? '，免确认' : ''}）`).join('、');
   const desc = [
@@ -93,8 +94,8 @@ function notifyTool(): Tool {
 }
 
 // ---------- 业务系统接口 ----------
-function connectorTools(): Tool[] {
-  const conns = httpConnectors();
+function connectorTools(userId?: string): Tool[] {
+  const conns = httpConnectors().filter((c) => canUseResource(userId, c.config.access));
   if (!conns.length) return [];
   const find = (name: string) => conns.find((c) => c.name === name) ?? conns.find((c) => c.name.includes(name) || name.includes(c.name));
   const listing = conns.map((c) => `「${c.name}」${c.config.description ? `：${c.config.description}` : ''}（${c.config.base_url}${c.config.read_only ? '，只读' : ''}${c.config.operations?.length ? `，已导入 ${c.config.operations.length} 个接口，优先用 api_${slug(c.name)}_ 开头的工具` : ''}）`).join('\n');
@@ -180,8 +181,8 @@ function connectorTools(): Tool[] {
 }
 
 // ---------- 网页系统 ----------
-function webTools(): Tool[] {
-  const conns = webConnectors();
+function webTools(userId?: string): Tool[] {
+  const conns = webConnectors().filter((c) => canUseResource(userId, c.config.access));
   if (!conns.length) return [];
   const find = (name: string) => conns.find((c) => c.name === name) ?? conns.find((c) => c.name.includes(name) || name.includes(c.name));
   return [
@@ -225,8 +226,8 @@ ${STEP_GUIDE}
 }
 
 // ---------- 执行节点：内网电脑 / 桌面软件 ----------
-function nodeTools(): Tool[] {
-  const nodes = listNodes().filter((n) => n.enabled);
+function nodeTools(userId?: string): Tool[] {
+  const nodes = listNodes().filter((n) => n.enabled && canUseResource(userId, (n.config as any).access));
   if (!nodes.length) return [];
   const listing = nodes.map((n) => `「${n.name}」${n.config.description ? `：${n.config.description}` : ''}（${nodeOnline(n.id) ? '在线' : '离线'}；允许：${(n.config.allow ?? []).map((k) => JOB_LABEL[k]).join('、')}）`).join('\n');
   const pick = (name: string) => {
@@ -672,9 +673,9 @@ prompt 要写清楚到时候具体做什么、发给谁，因为执行时可能�
 }
 
 // ---------- 技能固化与回放 ----------
-function skillTools(): Tool[] {
-  const enabled = listSkills(true);
-  const nodes = listNodes().filter((n) => n.enabled);
+function skillTools(userId?: string): Tool[] {
+  const enabled = listSkills(true, userId);
+  const nodes = listNodes().filter((n) => n.enabled && canUseResource(userId, (n.config as any).access));
   const out: Tool[] = [
     {
       name: 'skill_propose',
@@ -791,14 +792,14 @@ function skillTools(): Tool[] {
 }
 
 // 每一类单独生成：某一类配置有问题时只跳过那一类，不影响任务运行
-export function integrationTools(): Tool[] {
+export function integrationTools(userId?: string): Tool[] {
   const out: Tool[] = [];
   for (const [name, make] of [
-    ['消息', () => [notifyTool()]],
-    ['业务系统接口', connectorTools],
-    ['网页系统', webTools],
-    ['执行节点', nodeTools],
-    ['技能', skillTools],
+    ['消息', () => [notifyTool(userId)]],
+    ['业务系统接口', () => connectorTools(userId)],
+    ['网页系统', () => webTools(userId)],
+    ['执行节点', () => nodeTools(userId)],
+    ['技能', () => skillTools(userId)],
     ['定时任务', scheduleTools],
   ] as [string, () => Tool[]][]) {
     try {
@@ -812,12 +813,12 @@ export function integrationTools(): Tool[] {
 }
 
 // 系统提示词里的"可用能力"摘要
-export function capabilitySummary(): string {
-  const bots = listBots().filter((b) => b.enabled);
-  const http = httpConnectors();
-  const web = webConnectors();
-  const nodes = listNodes().filter((n) => n.enabled);
-  const skills = listSkills(true);
+export function capabilitySummary(userId?: string): string {
+  const bots = listBots().filter((b) => b.enabled && canUseResource(userId, b.config.access));
+  const http = httpConnectors().filter((c) => canUseResource(userId, c.config.access));
+  const web = webConnectors().filter((c) => canUseResource(userId, c.config.access));
+  const nodes = listNodes().filter((n) => n.enabled && canUseResource(userId, (n.config as any).access));
+  const skills = listSkills(true, userId);
   const lines = [
     bots.length ? `- 消息群：${bots.map((b) => b.name).join('、')}（notify_send）` : '- 还没有配置消息群；需要发消息时告诉用户到「连接」页添加群机器人',
     http.length ? `- 业务系统（接口）：${http.map((c) => c.name).join('、')}（connector_call / connector_upload）` : '',

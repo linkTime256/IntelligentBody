@@ -14,7 +14,7 @@ import { runWeb, type WebCfg } from './connectors/browser.ts';
 import { authNode, complete, createNode, JOB_LABEL, nodeOnline, poll, recentJobs, rotateToken, runJob, type NodeCfg } from './nodes/hub.ts';
 import { enableLocal, isLocal, localStatus, NODE_SCRIPT, serverAddress, shellLauncher, startCommand, startLocal, stopLocal, windowsLauncher } from './nodes/launcher.ts';
 import { deleteSchedule, describeSchedule, fire, getSchedule, listSchedules, saveSchedule, setEnabled } from './scheduler/scheduler.ts';
-import { deleteSkill, listSkills, setSkillEnabled } from './agent/skills.ts';
+import { deleteSkill, listSkills, setSkillAccess, setSkillEnabled } from './agent/skills.ts';
 import {
   deleteContact,
   deleteIntegration,
@@ -408,7 +408,10 @@ router.get('/api/skills', () => listSkills(false));
 router.put('/api/skills/:id', async ({ params, body }) => {
   const b = await body();
   try {
-    return setSkillEnabled(params.id, !!b.enabled);
+    let s;
+    if (b.enabled !== undefined) s = setSkillEnabled(params.id, !!b.enabled);
+    if (b.access !== undefined) s = setSkillAccess(params.id, b.access);
+    return s ?? listSkills(false).find((x) => x.id === params.id);
   } catch (e) {
     throw new HttpError(404, (e as Error).message);
   }

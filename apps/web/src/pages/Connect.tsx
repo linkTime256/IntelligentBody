@@ -313,6 +313,14 @@ function IntegrationForm({ kind, item, nodes, onDone, onCancel }: { kind: Kind; 
             <small className="muted">选择某台电脑时，节点会启动专用 Edge/Chrome 窗口，第一次在该窗口手动登录一次即可一直保持登录。</small>
           </label>
         )}
+        <label>
+          谁可以使用
+          <select value={typeof v.config.access === 'string' ? v.config.access : 'all'} onChange={(e) => set('config', 'access', e.target.value)}>
+            <option value="all">所有成员</option>
+            <option value="admin">仅管理员</option>
+          </select>
+          <small className="muted">设为「仅管理员」后，普通成员的对话看不到也无法调用这个连接。</small>
+        </label>
         {kind.type === 'conn.http' && (
           <div className="ifm-spec">
             <strong>导入接口文档（可选）</strong>
@@ -854,6 +862,7 @@ function Skills({ list, reload }: { list: SkillView[]; reload: () => void }) {
                   <span className="tag">{s.kind === 'desktop' ? '桌面技能' : '网页技能'}</span>
                   {s.target && <span className="tag">{s.target}</span>}
                   <span className="tag">v{s.version}</span>
+                  {s.access === 'admin' && <span className="tag">仅管理员</span>}
                   {!s.enabled && <span className="tag">已停用</span>}
                 </div>
                 <small className="muted">{s.description}</small>
@@ -874,6 +883,9 @@ function Skills({ list, reload }: { list: SkillView[]; reload: () => void }) {
                 )}
               </div>
               <div className="irow-actions">
+                <button className="btn-quiet sm" onClick={async () => (await api.setSkillAccess(s.id, s.access === 'admin' ? 'all' : 'admin'), reload())}>
+                  {s.access === 'admin' ? '改为全员' : '仅管理员'}
+                </button>
                 <button className="btn-quiet sm" onClick={() => setOpenId(openId === s.id ? null : s.id)}>
                   {openId === s.id ? '收起步骤' : '查看步骤'}
                 </button>

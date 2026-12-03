@@ -69,7 +69,8 @@ type ToolOutcome = 'done' | 'paused';
 
 async function handleTool(sessionId: string, runId: string, call: ToolUseBlock, wasStarted: boolean, signal: AbortSignal): Promise<ToolOutcome> {
   const finish = (ok: boolean, output: string, ms = 0) => appendEvent(sessionId, runId, 'tool_call.finished', { tool_use_id: call.id, name: call.name, ok, output, ms });
-  const tool = findTool(call.name);
+  const ownerId = repo.sessionOwner(sessionId);
+  const tool = findTool(call.name, ownerId);
   if (!tool) {
     finish(false, `没有名为 ${call.name} 的工具`);
     return 'done';
@@ -216,10 +217,11 @@ export async function executeRun(run: repo.RunRow, workerId: string) {
       }
 
       emitLive(sid, { type: 'message.delta.reset', run_id: run.id });
+      const ownerId = repo.sessionOwner(sid);
       const result = await model.complete({
         system: buildSystemPrompt(sid, model.label),
         messages: buildMessages(events),
-        tools: allTools().filter((t) => !t.hidden).map(({ name, description, input_schema }) => ({ name, description, input_schema })),
+        tools: allTools(ownerId).filter((t) => !t.hidden).map(({ name, description, input_schema }) => ({ name, description, input_schema })),
         signal: ac.signal,
         onDelta: (text) => emitLive(sid, { type: 'message.delta', run_id: run.id, text }),
       });

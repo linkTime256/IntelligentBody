@@ -132,6 +132,7 @@ function addColumn(table: string, column: string, type: string) {
 }
 addColumn('approvals', 'answer', 'TEXT'); // 让用户挑选数据时，存用户的选择
 addColumn('runs', 'tokens_used', 'INTEGER NOT NULL DEFAULT 0'); // 单个 Run 累计消耗的 Token 数
+addColumn('skills', 'access', `TEXT NOT NULL DEFAULT '"all"'`); // 技能权限范围：all / admin / [userId...]
 
 export const now = () => new Date().toISOString();
 export const newId = (prefix: string) => `${prefix}_${crypto.randomBytes(8).toString('hex')}`;

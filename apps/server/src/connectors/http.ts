@@ -10,6 +10,7 @@ import { nodeHttp } from '../nodes/hub.ts';
 
 export type OpenApiOp = { id: string; method: string; path: string; summary: string; params: { name: string; in: 'path' | 'query' | 'header'; required: boolean; description?: string; schema?: any }[]; body?: any; bodyRequired?: boolean };
 export type HttpCfg = {
+  access?: 'all' | 'admin' | string[];
   base_url: string;
   description?: string;
   auth: 'none' | 'bearer' | 'basic' | 'header' | 'query';

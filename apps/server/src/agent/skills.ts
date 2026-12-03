@@ -4,6 +4,7 @@
 import type { RiskLevel } from '../../../../packages/contracts/src/index.ts';
 import { db, newId, now } from '../store/db.ts';
 import * as repo from '../store/repo.ts';
+import { canUseResource, normalizeAccess, type ResourceAccess } from '../store/permissions.ts';
 import { listEvents } from '../store/events.ts';
 import { runJob } from '../nodes/hub.ts';
 import { lookAtImage } from './models.ts';
@@ -24,6 +25,7 @@ export type Skill = {
   done_when: string | null;
   version: number;
   enabled: boolean;
+  access: ResourceAccess;
   runs: number;
   fails: number;
   heals: number;
@@ -35,17 +37,23 @@ export type Skill = {
 const IRREVERSIBLE_RE = /发送|提交|确认支付|付款|支付|删除|移除|确定删除|下单|购买|保存|发布|转账|send|submit|delete|remove|pay|purchase|publish|confirm/i;
 
 function rowToSkill(r: any): Skill {
+  let acc: ResourceAccess = 'all';
+  try {
+    acc = normalizeAccess(r.access ? JSON.parse(r.access) : 'all');
+  } catch {}
   return {
     ...r,
     params: JSON.parse(r.params),
     steps: JSON.parse(r.steps),
     enabled: !!r.enabled,
+    access: acc,
   };
 }
 
-export function listSkills(onlyEnabled = false): Skill[] {
+export function listSkills(onlyEnabled = false, userId?: string): Skill[] {
   const sql = onlyEnabled ? 'SELECT * FROM skills WHERE enabled = 1 ORDER BY runs DESC, updated_at DESC' : 'SELECT * FROM skills ORDER BY enabled DESC, runs DESC, updated_at DESC';
-  return (db.prepare(sql).all() as any[]).map(rowToSkill);
+  const all = (db.prepare(sql).all() as any[]).map(rowToSkill);
+  return userId ? all.filter((s) => canUseResource(userId, s.access)) : all;
 }
 
 export function getSkill(id: string): Skill | undefined {
@@ -53,8 +61,8 @@ export function getSkill(id: string): Skill | undefined {
   return r ? rowToSkill(r) : undefined;
 }
 
-export function findSkillByName(nameOrId: string): Skill | undefined {
-  const all = listSkills(true);
+export function findSkillByName(nameOrId: string, userId?: string): Skill | undefined {
+  const all = listSkills(true, userId);
   return all.find((s) => s.id === nameOrId || s.name === nameOrId) ?? all.find((s) => s.name.includes(nameOrId) || nameOrId.includes(s.name));
 }
 
@@ -108,6 +116,13 @@ export function setSkillEnabled(id: string, enabled: boolean): Skill {
   const s = getSkill(id);
   if (!s) throw new Error('技能不存在');
   db.prepare('UPDATE skills SET enabled = ?, updated_at = ? WHERE id = ?').run(enabled ? 1 : 0, now(), id);
+  return getSkill(id)!;
+}
+
+export function setSkillAccess(id: string, access: unknown): Skill {
+  const s = getSkill(id);
+  if (!s) throw new Error('技能不存在');
+  db.prepare('UPDATE skills SET access = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(normalizeAccess(access)), now(), id);
   return getSkill(id)!;
 }
 

@@ -349,13 +349,13 @@ ${JSON.stringify(show, null, 1)}${recs.length > 50 ? `\n…（还有 ${recs.leng
 
 export const toolMap = new Map(tools.map((t) => [t.name, t]));
 
-// 核心工具 + 按当前配置生成的对接工具（渠道、系统、节点变化后，下一步就能用上）
-export function allTools(): Tool[] {
-  const extra = integrationTools().filter((t) => !toolMap.has(t.name));
+// 核心工具 + 按当前配置生成的对接工具（按用户权限过滤；渠道、系统、节点变化后，下一步就能用上）
+export function allTools(userId?: string): Tool[] {
+  const extra = integrationTools(userId).filter((t) => !toolMap.has(t.name));
   return [...tools, ...extra];
 }
-export function findTool(name: string): Tool | undefined {
-  return toolMap.get(name) ?? integrationTools().find((t) => t.name === name);
+export function findTool(name: string, userId?: string): Tool | undefined {
+  return toolMap.get(name) ?? integrationTools(userId).find((t) => t.name === name);
 }
 
 // 同一个任务里"不再询问"的范围：同一个工具 + 同一台电脑 / 同一个系统

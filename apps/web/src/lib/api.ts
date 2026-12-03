@@ -86,6 +86,7 @@ export const api = {
   restore: (id: string, name: string) => req('POST', `/api/sessions/${id}/snapshots/restore`, { name }),
   skills: () => req<SkillView[]>('GET', '/api/skills'),
   setSkillEnabled: (id: string, enabled: boolean) => req<SkillView>('PUT', `/api/skills/${id}`, { enabled }),
+  setSkillAccess: (id: string, access: 'all' | 'admin' | string[]) => req<SkillView>('PUT', `/api/skills/${id}`, { access }),
   deleteSkill: (id: string) => req('DELETE', `/api/skills/${id}`),
 };
 
@@ -180,6 +181,7 @@ export type SkillView = {
   done_when: string | null;
   version: number;
   enabled: boolean;
+  access?: 'all' | 'admin' | string[];
   runs: number;
   fails: number;
   heals: number;

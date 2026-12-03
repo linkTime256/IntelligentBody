@@ -12,7 +12,7 @@ import { redact } from '../store/vault.ts';
 import { runWebOnNode } from './browser-node.ts';
 import type { RiskLevel } from '../../../../packages/contracts/src/index.ts';
 
-export type WebCfg = { start_url: string; description?: string; allowed_hosts?: string[]; headless?: boolean; submit_words?: string; via_node?: string };
+export type WebCfg = { start_url: string; description?: string; allowed_hosts?: string[]; headless?: boolean; submit_words?: string; via_node?: string; access?: 'all' | 'admin' | string[] };
 
 export const STEP_KINDS = ['login', 'goto', 'fill', 'click', 'select', 'check', 'upload', 'press', 'wait', 'read', 'table', 'screenshot', 'download'] as const;
 export type StepKind = (typeof STEP_KINDS)[number];

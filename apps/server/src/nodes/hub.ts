@@ -5,7 +5,7 @@ import { db, newId, now } from '../store/db.ts';
 import { getIntegration, getSecrets, listIntegrations, saveIntegration, type Integration } from '../store/integrations.ts';
 import { safeEqual } from '../integrations/im/crypto.ts';
 
-export type NodeCfg = { allow: NodeJobKind[]; hostname?: string; platform?: string; version?: string; last_seen?: string; agent_allow?: string[]; description?: string };
+export type NodeCfg = { allow: NodeJobKind[]; hostname?: string; platform?: string; version?: string; last_seen?: string; agent_allow?: string[]; description?: string; access?: 'all' | 'admin' | string[] };
 export type NodeJobKind = 'http' | 'shell' | 'ui' | 'file_put' | 'file_get' | 'screenshot' | 'browser';
 export const JOB_LABEL: Record<NodeJobKind, string> = { http: '代发内网请求', shell: '执行命令', ui: '操作桌面软件界面', file_put: '把文件放到这台电脑', file_get: '从这台电脑取文件', screenshot: '截屏', browser: '操作浏览器' };
 

@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { findContact, getIntegration, getSecrets, listIntegrations, type Contact, type Integration } from '../store/integrations.ts';
 
-export type BotConfig = { keyword?: string; auto_send?: boolean; note?: string };
+export type BotConfig = { keyword?: string; auto_send?: boolean; note?: string; access?: 'all' | 'admin' | string[] };
 export type BotSecrets = { webhook: string; secret?: string };
 
 const HOSTS: Record<string, string[]> = {

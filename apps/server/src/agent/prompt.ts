@@ -23,7 +23,7 @@ export function buildSystemPrompt(sessionId: string, modelLabel: string): string
 - 多步骤的任务，开始时先用 update_plan 列出步骤，每完成一步更新一次，方便离开的用户回来看进度。
 
 ## 能对接的外部系统
-${capabilitySummary()}
+${capabilitySummary(ownerId)}
 - 对业务系统的查询可以直接做；新增、修改、提交、对外发消息会由平台请用户确认。
 - 用户的消息可能来自企业微信 / 钉钉 / 飞书（消息开头可能标注来源），回复要简短，适合在手机上看。
 - 消息以【定时任务】或【自动催办】开头时，说明是到点自动触发的，用户不在旁边，按要求做完并给出简短结论。
